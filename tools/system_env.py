@@ -9,6 +9,7 @@ taken for a fresh pairing and asked for the password. notify-send failed the sam
 """
 
 import os
+import threading
 
 # Paths that point into the package: the AppImage's mount (/tmp/.mount_*) or PyInstaller's
 # folder (_MEI*). PyInstaller keeps what was there before it in <NAME>_ORIG.
@@ -35,6 +36,30 @@ def system_env(environ=None):
         else:
             env.pop("XDG_DATA_DIRS")
     return env
+
+
+_browser_lock = threading.Lock()
+
+
+def open_browser(url):
+    """webbrowser.open(url), with the browser started in the system's environment.
+
+    webbrowser starts xdg-open (or the browser) with os.environ, so from the packaged helper the
+    browser got the helper's own libstdc++ (GLIBCXX_3.4.30) first. A browser built against a
+    newer one cannot start, and webbrowser still says it opened (GitHub #27, Debian sid). The
+    environment is swapped only for the call: the tool itself keeps its own, and its loader has
+    already read LD_LIBRARY_PATH anyway.
+    """
+    import webbrowser                                         # noqa: PLC0415
+    with _browser_lock:
+        saved = dict(os.environ)
+        try:
+            os.environ.clear()
+            os.environ.update(system_env(saved))
+            return webbrowser.open(url)
+        finally:
+            os.environ.clear()
+            os.environ.update(saved)
 
 
 def selftest():

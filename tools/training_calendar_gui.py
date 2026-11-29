@@ -18,7 +18,6 @@ import sys
 import tempfile
 import threading
 import time
-import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -28,6 +27,7 @@ TOOLS_DIR = Path(__file__).resolve().parent
 # Shared with the other two browser tools (tool_runner.py): borrows the watch from Sommet's backend
 # for the duration of a watch tool, and runs tools correctly from the packaged app (2026-10-22).
 from tool_runner import run_tool, run_tool_entry_if_requested, sommet_error  # noqa: E402
+from system_env import open_browser  # noqa: E402 (the browser gets the system's environment, GitHub #27)
 
 
 def parse_last_json_line(out):
@@ -668,7 +668,7 @@ def main():
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     print(f"Training calendar running at {url} (Ctrl+C to stop)")
     if not args.no_browser:
-        threading.Timer(0.3, lambda: webbrowser.open(url)).start()
+        threading.Timer(0.3, lambda: open_browser(url)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

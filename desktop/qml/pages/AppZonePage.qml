@@ -25,14 +25,20 @@ PageFlickable {
 
     property string lastResultText: ""
     property bool lastResultOk: true
+    // The address the launched tool serves on (its fixed --port default: workout_gui.py 8765,
+    // apps_gui.py 8767), shown as a link under the result. GitHub #27 (Debian sid, 2026-11-26):
+    // the helper's browser did not open and the note only said "check your browser", with
+    // nothing to click. Sommet's own window opens it with a clean environment.
+    property string lastUrl: ""
 
     // Read the watch's current per-app logging state so the toggle card below reflects it.
     // Read-only; safe whenever a watch is connected (the card explains itself when it isn't).
     Component.onCompleted: AppsService.refreshLogging()
 
-    function launch(service) {
+    function launch(service, url) {
         const error = service.launch();
         root.lastResultOk = error.length === 0;
+        root.lastUrl = error.length === 0 ? url : "";
         root.lastResultText = error.length === 0
             ? qsTr("Launched - check your browser.")
             : error;
@@ -114,7 +120,7 @@ PageFlickable {
                         }
                         RoundedButton {
                             text: qsTr("Open Workout Builder")
-                            onClicked: root.launch(IntervalsService)
+                            onClicked: root.launch(IntervalsService, "http://127.0.0.1:8765/")
                         }
                     }
                 }
@@ -152,7 +158,7 @@ PageFlickable {
                         }
                         RoundedButton {
                             text: qsTr("Open App Builder")
-                            onClicked: root.launch(AppZoneService)
+                            onClicked: root.launch(AppZoneService, "http://127.0.0.1:8767/")
                         }
                     }
                 }
@@ -161,6 +167,20 @@ PageFlickable {
                     width: parent.width
                     text: root.lastResultText
                     tone: root.lastResultOk ? "success" : "error"
+                }
+
+                Text {
+                    width: parent.width
+                    visible: root.lastUrl.length > 0
+                    wrapMode: Text.WordWrap
+                    color: Theme.mutedText
+                    linkColor: Theme.primary
+                    font.pixelSize: Theme.fontSizeCaption
+                    textFormat: Text.StyledText
+                    text: qsTr("Nothing opened? Open %1 in your browser.")
+                        .arg("<a href=\"" + root.lastUrl + "\">" + root.lastUrl + "</a>")
+                    onLinkActivated: (link) => Qt.openUrlExternally(link)
+                    HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
                 }
             }
         }
