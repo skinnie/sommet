@@ -39,6 +39,10 @@ DESCRIPTORS = {
     # Ambit3 Vertical fw 1.1.22: no real descriptor exists, this one is rebuilt from the firmware
     # (assets/Firmware/re-out/sfi2_descriptor.py, ticket 06). Read only until a write is seen.
     "vertical": sbem_schema.ASSETS / "descr+FROM-FIRMWARE-Kaka+1.1.22",
+    # Traverse Alpha fw 2.0.22: its own list, rebuilt from its own firmware (Loon-72.2.0) and equal
+    # byte for byte to the list the Alpha gave SuuntoLink (2026-12-02). Read only until a write
+    # to an Alpha is seen.
+    "traverse_alpha": sbem_schema.ASSETS / "descr+FROM-FIRMWARE-Loon+2.0.22",
 }
 
 _WIDTH = {"uint8": 1, "int8": 1, "bool": 1, "enum": 1,
@@ -160,7 +164,7 @@ def device_tables(device, product_id):
             # A key not present in this device's schema is simply skipped (missing != broken).
             continue
 
-    if device in ("kailash", "vertical"):
+    if device in ("kailash", "vertical", "traverse_alpha"):
         return {"fields": fields}
 
     # Ambit3-family write plumbing: per-screen ordered entry ids, key->screen, enum value sets.
@@ -190,6 +194,7 @@ def main():
     traverse = device_tables("traverse", 0x002B)
     kailash = device_tables("kailash", S.KAILASH_PRODUCT_ID)
     vertical = device_tables("vertical", S.AMBIT3_VERTICAL_PRODUCT_ID)
+    traverse_alpha = device_tables("traverse_alpha", S.TRAVERSE_ALPHA_PRODUCT_ID)
 
     def js(obj):
         return json.dumps(obj, indent=2)
@@ -214,6 +219,10 @@ export const KAILASH_FIELDS: SettingField[] = {js(kailash["fields"])};
 /** Ambit3 Vertical: its own entry numbers (28 of the Peak's 33 differ), from a descriptor rebuilt
  *  from the firmware. Read only: no write has been seen on a Vertical. */
 export const VERTICAL_FIELDS: SettingField[] = {js(vertical["fields"])};
+
+/** Traverse Alpha: its own table from its own settings list (fw 2.0.22). Read only: no write has
+ *  been seen on an Alpha. */
+export const TRAVERSE_ALPHA_FIELDS: SettingField[] = {js(traverse_alpha["fields"])};
 
 /** Entry ids each screen's write carries, in the order the watch expects - per device. */
 export const WRITE_TEMPLATES: Record<string, Record<string, number[]>> = {{
@@ -256,7 +265,8 @@ export const MODE_OWNED_UNITS: string[] = {js(list(S._MODE_OWNED_UNITS))};
         fh.write(body)
     print(f"wrote {os.path.relpath(path)}: ambit3={len(ambit3['fields'])} fields, "
           f"traverse={len(traverse['fields'])} fields, kailash={len(kailash['fields'])} fields, "
-          f"vertical={len(vertical['fields'])} fields")
+          f"vertical={len(vertical['fields'])} fields, "
+          f"traverse_alpha={len(traverse_alpha['fields'])} fields")
     return 0
 
 

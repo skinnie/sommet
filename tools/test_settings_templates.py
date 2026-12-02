@@ -39,10 +39,14 @@ FAMILIES = {
 
 class Tables(unittest.TestCase):
     def test_product_id_picks_the_family(self):
-        for pid in (TRAVERSE, TRAVERSE_ALPHA):
-            self.assertIs(S.settings_table(pid), S.TRAVERSE_SETTINGS)
-            self.assertIs(S.write_templates(pid), S.TRAVERSE_WRITE_TEMPLATES)
-            self.assertIs(S.key_template(pid), S.TRAVERSE_KEY_TEMPLATE)
+        self.assertIs(S.settings_table(TRAVERSE), S.TRAVERSE_SETTINGS)
+        self.assertIs(S.write_templates(TRAVERSE), S.TRAVERSE_WRITE_TEMPLATES)
+        self.assertIs(S.key_template(TRAVERSE), S.TRAVERSE_KEY_TEMPLATE)
+        # The Alpha has its own (André, 2026-12-02: "each one it's thing").
+        self.assertIs(S.settings_table(TRAVERSE_ALPHA), S.TRAVERSE_ALPHA_SETTINGS)
+        self.assertIs(S.write_templates(TRAVERSE_ALPHA), S.TRAVERSE_ALPHA_WRITE_TEMPLATES)
+        self.assertIs(S.key_template(TRAVERSE_ALPHA), S.TRAVERSE_ALPHA_KEY_TEMPLATE)
+        self.assertIsNot(S.TRAVERSE_ALPHA_SETTINGS, S.TRAVERSE_SETTINGS)
         for pid in (AMBIT3, 0x001C, 0x001E, 0x002C, None):
             self.assertIs(S.settings_table(pid), S.AMBIT3_SETTINGS)
             self.assertIs(S.write_templates(pid), S.AMBIT3_WRITE_TEMPLATES)
@@ -91,6 +95,55 @@ class Tables(unittest.TestCase):
                 self.assertIn("label", S.AMBIT3_DISPLAY[key], key)
         for key in ("sunrise_alert_minutes", "sunset_alert_minutes"):
             self.assertEqual(S._display_range(key), (0, 120))
+
+
+class TraverseAlphaTable(unittest.TestCase):
+    """The Alpha's own table, from its own settings list (fw 2.0.22, rebuilt from its firmware and
+    equal to the list it gave SuuntoLink, 2026-12-02). Read only until a write is seen on one."""
+
+    DESCRIPTOR = sbem_schema.ASSETS / "descr+FROM-FIRMWARE-Loon+2.0.22"
+
+    def test_is_read_only(self):
+        self.assertIn(TRAVERSE_ALPHA, S._WRITES_UNVERIFIED)
+        self.assertEqual(S.TRAVERSE_ALPHA_WRITE_TEMPLATES, {})
+
+    @unittest.skipUnless(DESCRIPTOR.exists(), "no Alpha descriptor on this machine (assets/)")
+    def test_a_write_is_refused_before_anything_is_sent(self):
+        sent = []
+
+        class Link:
+            def command(self, cmd, payload):
+                sent.append(cmd)
+                return sbem_schema.MAGIC
+
+        result = S.write_one(Link(), self.DESCRIPTOR, "tones", 1, TRAVERSE_ALPHA)
+        self.assertFalse(result["ok"])
+        self.assertIn("read only", result["error"])
+        self.assertEqual(sent, [S.CMD_SETTINGS_READ])   # one read, no 0x1101
+
+    def test_every_key_has_a_screen(self):
+        self.assertEqual(set(S.TRAVERSE_ALPHA_KEY_TEMPLATE), set(S.TRAVERSE_ALPHA_SETTINGS))
+
+    @unittest.skipUnless(DESCRIPTOR.exists(), "no Alpha descriptor on this machine (assets/)")
+    def test_every_key_is_a_field_of_its_own_list(self):
+        schema = sbem_schema.load(self.DESCRIPTOR)
+        ids = {key: S._find_field(schema, suffix).fid
+               for key, suffix in S.TRAVERSE_ALPHA_SETTINGS.items()}
+        # Units and owner settings, the numbers read from the list on 2026-12-02 (the Peak's are
+        # one and two lower).
+        self.assertEqual([ids[k] for k in ("units_mode", "distance_unit", "compass_unit",
+                                           "language", "units_orientation")],
+                         [0x08, 0x0b, 0x10, 0x12, 0x13])
+        self.assertEqual([ids[k] for k in ("gender", "body_weight", "max_hr", "rest_hr",
+                                           "activity_level", "body_height", "birth_date")],
+                         [0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x20])
+        compass = S.describe_field(schema.fields[ids["compass_unit"]])
+        self.assertEqual([c[0] for c in compass["choices"]], [0, 1, 2])  # 2 = cardinal
+
+    @unittest.skipUnless(DESCRIPTOR.exists(), "no Alpha descriptor on this machine (assets/)")
+    def test_its_list_is_the_one_write_nav_picks(self):
+        from write_nav import descriptor_for_product_id
+        self.assertEqual(descriptor_for_product_id(TRAVERSE_ALPHA), self.DESCRIPTOR)
 
 
 class KailashTable(unittest.TestCase):

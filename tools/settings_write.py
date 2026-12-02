@@ -18,9 +18,10 @@ Curated tables, one per real schema family - `AMBIT3_SETTINGS` (Ambit3) only
 includes fields visible in SuuntoLink's own real "General Settings" screen (`assets/ambit3
 pcap/v2/general ambit settings/`); `KAILASH_SETTINGS` only includes fields visible in the
 real 7R iOS app's own settings screen (`assets/APK/kailash/IMG_2741.png`, `IMG_2742.png` - a
-real screenshot pair, not the Ambit3's). A third, `TRAVERSE_SETTINGS` (Traverse and
-Traverse Alpha), is the Ambit3 table plus the six entries SuuntoLink's own Traverse screen
-adds, with that watch's own write templates. `settings_table()` picks the right one from a
+real screenshot pair, not the Ambit3's). A third, `TRAVERSE_SETTINGS` (Traverse only),
+is the Ambit3 table plus the six entries SuuntoLink's own Traverse screen adds, with that
+watch's own write templates. The Traverse Alpha has its own, `TRAVERSE_ALPHA_SETTINGS`, from its
+own settings list and firmware (read only until a write to an Alpha has been seen). `settings_table()` picks the right one from a
 product_id, defaulting to the Ambit3 table for every other ID. Each field's real
 type/enum comes directly from the schema itself (`<FRM>` tag), not hand-mapped -
 `describe_field()` turns that into a JSON-friendly shape (enum choices, or a numeric range)
@@ -83,8 +84,8 @@ _UNSUPPORTED_ON_MODEL = {
 # Models whose settings are read with their own numbers but never written: no SuuntoLink capture
 # and no watch has shown what a settings write looks like there (CLAUDE.md: a change to what is
 # written to a watch is not finished until it was seen working on a real watch). Lift per model
-# when a Vertical has taken a write.
-_WRITES_UNVERIFIED = {AMBIT3_VERTICAL_PRODUCT_ID}
+# when that model has taken a write.
+_WRITES_UNVERIFIED = {AMBIT3_VERTICAL_PRODUCT_ID, 0x002D}  # Vertical; Traverse Alpha (2026-12-02)
 
 # key -> a unique suffix of the real schema path (matched via .endswith(), so
 # "Display.Invert" only ever matches sml.DeviceSettings.Display.Invert, not some other
@@ -346,19 +347,19 @@ AMBIT3_KEY_TEMPLATE = {
 }
 
 
-# ============================ Traverse / Traverse Alpha ============================
+# ================================== Traverse ==================================
 #
 # Real, 2026-10-14, from `assets/pcap/traversegeneralsettings` (SuuntoLink against a real
 # Traverse, fw 2.0.22, 96 captured 0x1101 writes) and the screenshots in
-# `assets/pcap/screens/traverse/`. The Traverse Alpha runs the same firmware byte for byte
-# (the two 2.0.22 files differ only in their 32-byte header), so one table serves both.
+# `assets/pcap/screens/traverse/`. The Traverse only: the Traverse Alpha has its own table below
+# (André, 2026-12-02: "each one it's thing..let's not mix stuff").
 #
 # The Traverse's General Settings screen carries six entries the Ambit3's does not -
 # backlight colour, vibration, and a sunrise and a sunset alert (on/off + minutes before) -
 # and NONE of its three screens carries the Pods group the Ambit3 templates always end
 # with. Until this table existed a Traverse was written with the Ambit3 templates: Pods
 # sent although SuuntoLink never sends it to this watch, the six entries left out.
-TRAVERSE_PRODUCT_IDS = (0x002B, 0x002D)  # Traverse (Jabiru), Traverse Alpha (Loon)
+TRAVERSE_PRODUCT_ID = 0x002B  # Traverse (Jabiru)
 
 _TRAVERSE_EXTRA = {
     # after this Ambit3 key -> the Traverse-only keys that follow it on SuuntoLink's screen
@@ -407,15 +408,92 @@ for _extra in _TRAVERSE_EXTRA.values():
     TRAVERSE_KEY_TEMPLATE.update({_key: "general" for _key in _extra})
 
 
+# =============================== Traverse Alpha ===============================
+#
+# Its own table, from its own files (André, 2026-12-02): the settings list the Alpha gave
+# SuuntoLink (fw 2.0.22) and the same list rebuilt from its own firmware file
+# (Loon-72.2.0-2.0.22.sfi, identical byte for byte; assets/descr+FROM-FIRMWARE-Loon+2.0.22).
+# Every key below is a field of that list, with its entry number. André compared SuuntoLink's
+# Alpha screens with the Peak's: units and owner settings show the same rows. From the list:
+# Units.Compass has a third value (2 = cardinal), and there are no Movescount credentials.
+#
+# Read only: no SuuntoLink write to an Alpha has been captured (the two captures of
+# 2026-12-02 hold no watch traffic) and no Alpha has taken a write from Sommet, so there are no
+# write templates yet (_WRITES_UNVERIFIED). Lift it with the Alpha's own capture or a write
+# seen on the watch.
+TRAVERSE_ALPHA_PRODUCT_ID = 0x002D  # Traverse Alpha (Loon)
+
+TRAVERSE_ALPHA_SETTINGS = {
+    "language": "Units.Language",                                  # 0x12
+    "date_format": "Date.Format",                                  # 0x01
+    "time_format": "Time.Format",                                  # 0x14
+    "gps_time_keeping": "Time.GPSTimeKeeping",                     # 0x15
+    "units_mode": "Units.Mode",                                    # 0x08
+    "distance_unit": "Units.Distance",                             # 0x0b
+    "gps_position_format": "GpsPositionFormat",                    # 0x04
+    "compass_declination": "Compass.Declination",                  # 0x05
+    "button_lock_time_mode": "ButtonLock.TimeMode",                # 0x07
+    "button_lock_sport_mode": "ButtonLock.SportMode",              # 0x06
+    "tones": "Audio.Mode",                                         # 0x02
+    "vibration": "Vibration.Mode",                                 # 0x03
+    "display_dark": "Display.Invert",                              # 0x2f
+    "backlight_mode": "Display.Backlight.Mode",                    # 0x22
+    "backlight_brightness": "Display.Backlight.Brightness",        # 0x23
+    "backlight_color": "Display.Backlight.Color",                  # 0x24
+    "storm_alarm": "AltiBaro.StormAlarm",                          # 0x2a
+    "sunrise_alert": "EventsToUser.SunriseAlarm.Type",             # 0x2c
+    "sunrise_alert_minutes": "EventsToUser.SunriseAlarm.Time",     # 0x2b
+    "sunset_alert": "EventsToUser.SunsetAlarm.Type",               # 0x2e
+    "sunset_alert_minutes": "EventsToUser.SunsetAlarm.Time",       # 0x2d
+    "alti_baro_profile": "AltiBaro.Profile",                       # 0x29
+    "units_orientation": "Units.Orientation",                      # 0x13
+    "air_pressure_unit": "Units.AirPressure",                      # 0x09
+    "altitude_unit": "Units.Altitude",                             # 0x0a
+    "compass_unit": "Units.Compass",                               # 0x10
+    "heartrate_unit": "Units.Heartrate",                           # 0x11
+    "height_unit": "Units.Height",                                 # 0x0c
+    "temperature_unit": "Units.Temperature",                       # 0x0d
+    "vertical_speed_unit": "Units.VerticalSpeed",                  # 0x0e
+    "weight_unit": "Units.Weight",                                 # 0x0f
+    "gender": "Personal.Gender",                                   # 0x1a
+    "birth_date": "Personal.BirthDay",                             # 0x20
+    "body_height": "Personal.Height",                              # 0x1f
+    "body_weight": "Personal.Weight",                              # 0x1b
+    "max_hr": "Personal.MaxHR",                                    # 0x1c
+    "rest_hr": "Personal.RestHR",                                  # 0x1d
+    "activity_level": "Personal.ActivityLevel",                    # 0x1e
+    "plans_source": "Sports.Plans.Source",                         # 0x30
+}
+
+# Which SuuntoLink screen each row is on: units and owner as André saw them on the Alpha
+# (2026-12-02), the rest on General Settings.
+_ALPHA_UNITS = ("date_format", "time_format", "distance_unit", "air_pressure_unit",
+                "altitude_unit", "compass_unit", "heartrate_unit", "height_unit",
+                "temperature_unit", "vertical_speed_unit", "weight_unit")
+_ALPHA_PERSONAL = ("gender", "birth_date", "body_height", "body_weight", "max_hr", "rest_hr",
+                   "activity_level")
+TRAVERSE_ALPHA_KEY_TEMPLATE = {
+    key: ("units" if key in _ALPHA_UNITS else "personal" if key in _ALPHA_PERSONAL
+          else "units_mode" if key == "units_mode" else "general")
+    for key in TRAVERSE_ALPHA_SETTINGS}
+
+# No write templates until a write to an Alpha has been seen (see above).
+TRAVERSE_ALPHA_WRITE_TEMPLATES = {}
+
+
 def write_templates(product_id):
     """The per-screen write templates SuuntoLink itself uses for this watch."""
-    return TRAVERSE_WRITE_TEMPLATES if product_id in TRAVERSE_PRODUCT_IDS \
+    if product_id == TRAVERSE_ALPHA_PRODUCT_ID:
+        return TRAVERSE_ALPHA_WRITE_TEMPLATES
+    return TRAVERSE_WRITE_TEMPLATES if product_id == TRAVERSE_PRODUCT_ID \
         else AMBIT3_WRITE_TEMPLATES
 
 
 def key_template(product_id):
     """Which template carries each curated key on this watch."""
-    return TRAVERSE_KEY_TEMPLATE if product_id in TRAVERSE_PRODUCT_IDS \
+    if product_id == TRAVERSE_ALPHA_PRODUCT_ID:
+        return TRAVERSE_ALPHA_KEY_TEMPLATE
+    return TRAVERSE_KEY_TEMPLATE if product_id == TRAVERSE_PRODUCT_ID \
         else AMBIT3_KEY_TEMPLATE
 
 # Real numeric bounds, from André's own SuuntoLink UI test 2026-08-10 (he confirmed the
@@ -691,7 +769,9 @@ def settings_table(product_id):
             "instead.")
     if product_id == KAILASH_PRODUCT_ID:
         return KAILASH_SETTINGS
-    return TRAVERSE_SETTINGS if product_id in TRAVERSE_PRODUCT_IDS else AMBIT3_SETTINGS
+    if product_id == TRAVERSE_ALPHA_PRODUCT_ID:
+        return TRAVERSE_ALPHA_SETTINGS
+    return TRAVERSE_SETTINGS if product_id == TRAVERSE_PRODUCT_ID else AMBIT3_SETTINGS
 
 _ENUM_RE = re.compile(r"^enum:(.+)$")
 

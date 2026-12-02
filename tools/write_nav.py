@@ -853,8 +853,15 @@ def descriptor_for_product_id(product_id):
         path = (sbem_schema.ASSETS / "APK" / "kailash" / "Suunto 7R" / "Container"
                 / "Documents" / "descr+79DC39510E000100+2.0.5")
         return path if path.exists() else None
-    if product_id in (0x002B, 0x002D):
-        # Traverse (Jabiru) / Traverse Alpha (Loon) - same silent-wrong-schema bug as Kailash's
+    if product_id == 0x002D:
+        # Traverse Alpha (Loon) fw 2.0.22: its own list, rebuilt from its own firmware
+        # (Loon-72.2.0-2.0.22.sfi, assets/Firmware/re-out/sfi2_descriptor.py) and identical byte for
+        # byte to the list the Alpha itself gave SuuntoLink (André, 2026-12-02). Kept apart from the
+        # Traverse's even where they match today (André: "each one it's thing").
+        path = sbem_schema.ASSETS / "descr+FROM-FIRMWARE-Loon+2.0.22"
+        return path if path.exists() else None
+    if product_id == 0x002B:
+        # Traverse (Jabiru) - same silent-wrong-schema bug as Kailash's
         # (ported from main, 2026-08-16): the Ambit3 Peak reference descriptor mis-decodes a live
         # Traverse's settings - entry 0x04 (compass_declination) is 1 byte where it says 4, and
         # language/units read wrong values ("Dansk" when the watch is English). Its own real

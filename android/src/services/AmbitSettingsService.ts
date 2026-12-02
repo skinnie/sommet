@@ -1,7 +1,8 @@
 import { connect, disconnect, getDeviceInfo, readSettingsRaw, readPersonalSettings, isBleTransportActive } from '../native/AmbitUsbModule';
 import { writePersonalField } from './AmbitPersonalSettingsWriter';
 import {
-  AMBIT3_SETTINGS_FIELDS, TRAVERSE_SETTINGS_FIELDS, KAILASH_SETTINGS_FIELDS, VERTICAL_SETTINGS_FIELDS, SettingField,
+  AMBIT3_SETTINGS_FIELDS, TRAVERSE_SETTINGS_FIELDS, KAILASH_SETTINGS_FIELDS, VERTICAL_SETTINGS_FIELDS,
+  TRAVERSE_ALPHA_SETTINGS_FIELDS, SettingField,
   decodeSettings, DecodedSetting,
 } from './AmbitSettingsReader';
 import { decodePersonalSettings } from './AmbitPersonalSettingsReader';
@@ -19,15 +20,17 @@ export function isAmbit12(name?: string): boolean {
   return name === 'Suunto Ambit' || name.startsWith('Suunto Ambit 2');
 }
 
-// Traverse and Traverse Alpha. openambit drives them with the SAME ambit3 driver as the Ambit3
-// family, but their SCHEMA assigns different entry ids (Personal.Weight is 0x1b, not the
-// Ambit3's 0x19; nearly every id is shifted). 2026-08-16: they now have their OWN generated
-// field table (TRAVERSE_SETTINGS_FIELDS) + write templates from the real Traverse fw 2.0.22
-// descriptor, so they read correctly and are writable via the same 0x1101 mechanism (the
-// per-screen templates resolved through the Traverse schema).
+// Traverse. openambit drives it with the SAME ambit3 driver as the Ambit3 family, but its SCHEMA
+// assigns different entry ids (Personal.Weight is 0x1b, not the Ambit3's 0x19; nearly every id
+// is shifted). 2026-08-16: it has its OWN generated field table (TRAVERSE_SETTINGS_FIELDS) +
+// write templates from the real Traverse fw 2.0.22 descriptor, so it reads correctly and is
+// writable via the same 0x1101 mechanism (the per-screen templates resolved through the
+// Traverse schema).
+// The Traverse only. The Traverse Alpha ("Loon") has its own table (André, 2026-12-02: "each one
+// it's thing..let's not mix stuff"), picked by the model name before this is asked.
 function isTraverse(name?: string): boolean {
   if (!name) return false;
-  return name.startsWith('Suunto Traverse');
+  return name.startsWith('Suunto Traverse') && !name.startsWith('Suunto Traverse Alpha');
 }
 
 // Thin connect/read/disconnect and connect/write/disconnect orchestration, matching
@@ -90,12 +93,14 @@ export async function readAmbitSettings(report: (s: ReadSettingsState) => void):
   try {
     let isKailash = false;
     let isVertical = false;
+    let isTraverseAlpha = false;
     let deviceName: string | undefined;
     let model: string | undefined;
     try {
       const info = await getDeviceInfo();
       isKailash = info.model === 'Hoopoe';
       isVertical = info.model === 'Kaka';
+      isTraverseAlpha = info.model === 'Loon';
       deviceName = info.name || undefined;
       model = info.model || undefined;
     } catch { /* non-fatal - assume Ambit3 */ }
@@ -111,6 +116,14 @@ export async function readAmbitSettings(report: (s: ReadSettingsState) => void):
     // until a settings write has been seen working on one (desktop settings_write._WRITES_UNVERIFIED).
     if (isVertical) {
       const settings = decodeSettings(await readSettingsRaw(), VERTICAL_SETTINGS_FIELDS);
+      onState({ phase: 'done', settings, deviceName, readOnly: true });
+      return;
+    }
+
+    // Traverse Alpha: its own table from its own settings list (fw 2.0.22), read only until a write
+    // to an Alpha has been seen (desktop settings_write._WRITES_UNVERIFIED).
+    if (isTraverseAlpha) {
+      const settings = decodeSettings(await readSettingsRaw(), TRAVERSE_ALPHA_SETTINGS_FIELDS);
       onState({ phase: 'done', settings, deviceName, readOnly: true });
       return;
     }
