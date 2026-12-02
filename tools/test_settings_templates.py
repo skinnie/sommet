@@ -99,27 +99,61 @@ class Tables(unittest.TestCase):
 
 class TraverseAlphaTable(unittest.TestCase):
     """The Alpha's own table, from its own settings list (fw 2.0.22, rebuilt from its firmware and
-    equal to the list it gave SuuntoLink, 2026-12-02). Read only until a write is seen on one."""
+    equal to the list it gave SuuntoLink, 2026-12-02). Writable since André lifted it on 2026-12-02,
+    with write templates built from its own table; to be checked against its own USB capture."""
 
     DESCRIPTOR = sbem_schema.ASSETS / "descr+FROM-FIRMWARE-Loon+2.0.22"
 
-    def test_is_read_only(self):
-        self.assertIn(TRAVERSE_ALPHA, S._WRITES_UNVERIFIED)
-        self.assertEqual(S.TRAVERSE_ALPHA_WRITE_TEMPLATES, {})
+    def test_is_writable_with_its_own_templates(self):
+        self.assertNotIn(TRAVERSE_ALPHA, S._WRITES_UNVERIFIED)
+        self.assertIs(S.write_templates(TRAVERSE_ALPHA), S.TRAVERSE_ALPHA_WRITE_TEMPLATES)
+        self.assertIsNot(S.TRAVERSE_ALPHA_WRITE_TEMPLATES, S.TRAVERSE_WRITE_TEMPLATES)
+        self.assertEqual(set(S.TRAVERSE_ALPHA_WRITE_TEMPLATES),
+                         {"general", "units", "units_mode", "personal"})
+        self.assertEqual(S.TRAVERSE_ALPHA_WRITE_TEMPLATES["units_mode"], ["Units.Mode"])
+        # Every row of the Alpha's table rides in the template of its own screen.
+        for key, screen in S.TRAVERSE_ALPHA_KEY_TEMPLATE.items():
+            self.assertIn(S.TRAVERSE_ALPHA_SETTINGS[key],
+                          S.TRAVERSE_ALPHA_WRITE_TEMPLATES[screen], key)
+        # No Pods: the Alpha's screens have no pod rows.
+        for rows in S.TRAVERSE_ALPHA_WRITE_TEMPLATES.values():
+            self.assertFalse(any(r.startswith("Pods") for r in rows), rows)
 
     @unittest.skipUnless(DESCRIPTOR.exists(), "no Alpha descriptor on this machine (assets/)")
-    def test_a_write_is_refused_before_anything_is_sent(self):
-        sent = []
+    def test_a_write_goes_out_with_its_own_entry_numbers(self):
+        """A stand-in Alpha: its reply holds every templated entry (zeros, the field's own size),
+        and a 0x1101 updates what the next read returns, like the watch does."""
+        schema = sbem_schema.load(self.DESCRIPTOR)
+        entries = {}
+        for rows in S.TRAVERSE_ALPHA_WRITE_TEMPLATES.values():
+            for suffix in rows:
+                field = S._find_field(schema, suffix)
+                group = S._group_containing(schema, field.fid)
+                eid = group if group is not None else field.fid
+                size = (sum(schema.fields[m].size for m in schema.groups[group])
+                        if group is not None else field.size)
+                entries[eid] = bytes(size) if size is not None else b"en"   # text field
+        writes = []
 
-        class Link:
+        class Alpha:
             def command(self, cmd, payload):
-                sent.append(cmd)
-                return sbem_schema.MAGIC
+                if cmd == S.CMD_SETTINGS_WRITE:
+                    writes.append(payload)
+                    entries.update(S._split_entries(payload)[1])
+                    return b""
+                body = b"".join(S._encode_entry(e, d) for e, d in sorted(entries.items()))
+                return bytes(6) + sbem_schema.MAGIC + body
 
-        result = S.write_one(Link(), self.DESCRIPTOR, "tones", 1, TRAVERSE_ALPHA)
-        self.assertFalse(result["ok"])
-        self.assertIn("read only", result["error"])
-        self.assertEqual(sent, [S.CMD_SETTINGS_READ])   # one read, no 0x1101
+        result = S.write_one(Alpha(), self.DESCRIPTOR, "tones", 1, TRAVERSE_ALPHA)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(len(writes), 1)
+        sent = [eid for eid, _ in S._split_entries(writes[0])[1]]
+        audio = S._find_field(schema, "Audio.Mode").fid
+        self.assertEqual(audio, 0x02)                   # the Alpha's own number
+        self.assertIn(audio, sent)
+        self.assertEqual(dict(S._split_entries(writes[0])[1])[audio], b"\x01")
+        self.assertIn(S._find_field(schema, "Sports.Plans.Source").fid, sent)   # 0x30
+        self.assertNotIn(S._find_field(schema, "Units.Compass").fid, sent)       # units screen
 
     def test_every_key_has_a_screen(self):
         self.assertEqual(set(S.TRAVERSE_ALPHA_KEY_TEMPLATE), set(S.TRAVERSE_ALPHA_SETTINGS))

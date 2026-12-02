@@ -2503,8 +2503,8 @@ export const VERTICAL_FIELDS: SettingField[] = [
   }
 ];
 
-/** Traverse Alpha: its own table from its own settings list (fw 2.0.22). Read only: no write has
- *  been seen on an Alpha. */
+/** Traverse Alpha: its own table from its own settings list (fw 2.0.22), with its own write
+ *  templates (writable since 2026-12-02). */
 export const TRAVERSE_ALPHA_FIELDS: SettingField[] = [
   {
     "key": "language",
@@ -3431,6 +3431,57 @@ export const WRITE_TEMPLATES: Record<string, Record<string, number[]>> = {
     27,
     48
   ]
+},
+  "traverse_alpha": {
+  "general": [
+    41,
+    42,
+    2,
+    6,
+    7,
+    5,
+    35,
+    36,
+    34,
+    47,
+    43,
+    44,
+    45,
+    46,
+    4,
+    48,
+    21,
+    18,
+    19,
+    3
+  ],
+  "units": [
+    1,
+    48,
+    20,
+    9,
+    10,
+    16,
+    11,
+    17,
+    12,
+    13,
+    14,
+    15
+  ],
+  "units_mode": [
+    8
+  ],
+  "personal": [
+    30,
+    32,
+    26,
+    31,
+    28,
+    29,
+    27,
+    48
+  ]
 }
 };
 
@@ -3472,6 +3523,47 @@ export const KEY_SCREEN: Record<string, Record<string, string | null>> = {
   "plans_source": "general"
 },
   "traverse": {
+  "language": "general",
+  "date_format": "units",
+  "time_format": "units",
+  "gps_time_keeping": "general",
+  "units_mode": "units_mode",
+  "distance_unit": "units",
+  "gps_position_format": "general",
+  "compass_declination": "general",
+  "button_lock_time_mode": "general",
+  "button_lock_sport_mode": "general",
+  "tones": "general",
+  "vibration": "general",
+  "display_dark": "general",
+  "backlight_mode": "general",
+  "backlight_brightness": "general",
+  "backlight_color": "general",
+  "storm_alarm": "general",
+  "sunrise_alert": "general",
+  "sunrise_alert_minutes": "general",
+  "sunset_alert": "general",
+  "sunset_alert_minutes": "general",
+  "alti_baro_profile": "general",
+  "units_orientation": "general",
+  "air_pressure_unit": "units",
+  "altitude_unit": "units",
+  "compass_unit": "units",
+  "heartrate_unit": "units",
+  "height_unit": "units",
+  "temperature_unit": "units",
+  "vertical_speed_unit": "units",
+  "weight_unit": "units",
+  "gender": "personal",
+  "birth_date": "personal",
+  "body_height": "personal",
+  "body_weight": "personal",
+  "max_hr": "personal",
+  "rest_hr": "personal",
+  "activity_level": "personal",
+  "plans_source": "general"
+},
+  "traverse_alpha": {
   "language": "general",
   "date_format": "units",
   "time_format": "units",
@@ -3991,6 +4083,238 @@ export const ENUM_VALUES: Record<string, Record<number, number[]>> = {
     4,
     5
   ]
+},
+  "traverse_alpha": {
+  "1": [
+    0,
+    1
+  ],
+  "2": [
+    0,
+    1,
+    2
+  ],
+  "3": [
+    0,
+    1,
+    2
+  ],
+  "4": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14
+  ],
+  "6": [
+    0,
+    1
+  ],
+  "7": [
+    0,
+    1
+  ],
+  "8": [
+    0,
+    1,
+    2
+  ],
+  "9": [
+    0,
+    1
+  ],
+  "10": [
+    0,
+    1
+  ],
+  "11": [
+    0,
+    1
+  ],
+  "12": [
+    0,
+    1
+  ],
+  "13": [
+    0,
+    1
+  ],
+  "14": [
+    0,
+    1
+  ],
+  "15": [
+    0,
+    1
+  ],
+  "16": [
+    0,
+    1,
+    2
+  ],
+  "17": [
+    0,
+    1
+  ],
+  "18": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16
+  ],
+  "19": [
+    0,
+    1
+  ],
+  "20": [
+    0,
+    1
+  ],
+  "21": [
+    0,
+    1
+  ],
+  "24": [
+    0,
+    1
+  ],
+  "26": [
+    0,
+    1
+  ],
+  "34": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "36": [
+    0,
+    1
+  ],
+  "40": [
+    0,
+    1
+  ],
+  "41": [
+    0,
+    1,
+    2
+  ],
+  "44": [
+    0,
+    1
+  ],
+  "46": [
+    0,
+    1
+  ],
+  "48": [
+    0,
+    1
+  ],
+  "49": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "54": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "214": [
+    0,
+    1
+  ],
+  "224": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "225": [
+    0,
+    1
+  ],
+  "226": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "227": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+  ],
+  "234": [
+    0,
+    1,
+    2,
+    3,
+    10,
+    11,
+    12,
+    25,
+    69
+  ],
+  "257": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "258": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ]
 }
 };
 
@@ -4013,6 +4337,22 @@ export const BOOL_ENTRIES: Record<string, number[]> = {
   324
 ],
   "traverse": [
+  22,
+  23,
+  37,
+  38,
+  39,
+  42,
+  47,
+  52,
+  60,
+  61,
+  87,
+  212,
+  238,
+  265
+],
+  "traverse_alpha": [
   22,
   23,
   37,

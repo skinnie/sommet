@@ -12,7 +12,7 @@ import {
 // template mechanism but with different entry ids (their schemas differ); Kailash never gets
 // here (it writes single entries over 0x1201). Defaults to 'ambit3' for callers that predate
 // the per-device split.
-export type WriteDevice = 'ambit3' | 'traverse' | 'kailash';
+export type WriteDevice = 'ambit3' | 'traverse' | 'traverse_alpha' | 'kailash';
 
 // Real, hardware-confirmed write dance, 2026-08-08: read the full settings blob fresh,
 // patch exactly the bytes for one field (found by its real entry ID, from whichever field

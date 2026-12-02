@@ -164,7 +164,7 @@ def device_tables(device, product_id):
             # A key not present in this device's schema is simply skipped (missing != broken).
             continue
 
-    if device in ("kailash", "vertical", "traverse_alpha"):
+    if device in ("kailash", "vertical"):
         return {"fields": fields}
 
     # Ambit3-family write plumbing: per-screen ordered entry ids, key->screen, enum value sets.
@@ -220,32 +220,36 @@ export const KAILASH_FIELDS: SettingField[] = {js(kailash["fields"])};
  *  from the firmware. Read only: no write has been seen on a Vertical. */
 export const VERTICAL_FIELDS: SettingField[] = {js(vertical["fields"])};
 
-/** Traverse Alpha: its own table from its own settings list (fw 2.0.22). Read only: no write has
- *  been seen on an Alpha. */
+/** Traverse Alpha: its own table from its own settings list (fw 2.0.22), with its own write
+ *  templates (writable since 2026-12-02). */
 export const TRAVERSE_ALPHA_FIELDS: SettingField[] = {js(traverse_alpha["fields"])};
 
 /** Entry ids each screen's write carries, in the order the watch expects - per device. */
 export const WRITE_TEMPLATES: Record<string, Record<string, number[]>> = {{
   "ambit3": {js(ambit3["writeTemplates"])},
-  "traverse": {js(traverse["writeTemplates"])}
+  "traverse": {js(traverse["writeTemplates"])},
+  "traverse_alpha": {js(traverse_alpha["writeTemplates"])}
 }};
 
 /** Which screen owns a setting (null = no write template, refuse the write) - per device. */
 export const KEY_SCREEN: Record<string, Record<string, string | null>> = {{
   "ambit3": {js(ambit3["keyScreen"])},
-  "traverse": {js(traverse["keyScreen"])}
+  "traverse": {js(traverse["keyScreen"])},
+  "traverse_alpha": {js(traverse_alpha["keyScreen"])}
 }};
 
 /** Legal values per enum entry id - per device (entry ids differ, so this must be too). */
 export const ENUM_VALUES: Record<string, Record<number, number[]>> = {{
   "ambit3": {js(ambit3["enumValues"])},
-  "traverse": {js(traverse["enumValues"])}
+  "traverse": {js(traverse["enumValues"])},
+  "traverse_alpha": {js(traverse_alpha["enumValues"])}
 }};
 
 /** Entry ids that are plain booleans (0/1 only) - per device. */
 export const BOOL_ENTRIES: Record<string, number[]> = {{
   "ambit3": {js(ambit3["boolEntries"])},
-  "traverse": {js(traverse["boolEntries"])}
+  "traverse": {js(traverse["boolEntries"])},
+  "traverse_alpha": {js(traverse_alpha["boolEntries"])}
 }};
 
 /** The seven unit fields the watch owns while units_mode is Metric or Imperial - shown but not

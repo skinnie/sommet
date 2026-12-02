@@ -21,7 +21,7 @@ real 7R iOS app's own settings screen (`assets/APK/kailash/IMG_2741.png`, `IMG_2
 real screenshot pair, not the Ambit3's). A third, `TRAVERSE_SETTINGS` (Traverse only),
 is the Ambit3 table plus the six entries SuuntoLink's own Traverse screen adds, with that
 watch's own write templates. The Traverse Alpha has its own, `TRAVERSE_ALPHA_SETTINGS`, from its
-own settings list and firmware (read only until a write to an Alpha has been seen). `settings_table()` picks the right one from a
+own settings list and firmware, with write templates built from that list. `settings_table()` picks the right one from a
 product_id, defaulting to the Ambit3 table for every other ID. Each field's real
 type/enum comes directly from the schema itself (`<FRM>` tag), not hand-mapped -
 `describe_field()` turns that into a JSON-friendly shape (enum choices, or a numeric range)
@@ -84,8 +84,9 @@ _UNSUPPORTED_ON_MODEL = {
 # Models whose settings are read with their own numbers but never written: no SuuntoLink capture
 # and no watch has shown what a settings write looks like there (CLAUDE.md: a change to what is
 # written to a watch is not finished until it was seen working on a real watch). Lift per model
-# when that model has taken a write.
-_WRITES_UNVERIFIED = {AMBIT3_VERTICAL_PRODUCT_ID, 0x002D}  # Vertical; Traverse Alpha (2026-12-02)
+# when that model has taken a write. The Traverse Alpha was lifted by André on 2026-12-02 ("lift
+# it"), ahead of its own capture: see TRAVERSE_ALPHA_WRITE_TEMPLATES.
+_WRITES_UNVERIFIED = {AMBIT3_VERTICAL_PRODUCT_ID}
 
 # key -> a unique suffix of the real schema path (matched via .endswith(), so
 # "Display.Invert" only ever matches sml.DeviceSettings.Display.Invert, not some other
@@ -417,10 +418,10 @@ for _extra in _TRAVERSE_EXTRA.values():
 # Alpha screens with the Peak's: units and owner settings show the same rows. From the list:
 # Units.Compass has a third value (2 = cardinal), and there are no Movescount credentials.
 #
-# Read only: no SuuntoLink write to an Alpha has been captured (the two captures of
-# 2026-12-02 hold no watch traffic) and no Alpha has taken a write from Sommet, so there are no
-# write templates yet (_WRITES_UNVERIFIED). Lift it with the Alpha's own capture or a write
-# seen on the watch.
+# Writable since 2026-12-02 (André: "lift it"), with write templates built from this table and
+# the Alpha's own settings list (TRAVERSE_ALPHA_WRITE_TEMPLATES). No SuuntoLink write to an
+# Alpha has been captured yet (the two captures of 2026-12-02 hold no watch traffic); André will
+# take a USB capture later, and the templates get checked against it then.
 TRAVERSE_ALPHA_PRODUCT_ID = 0x002D  # Traverse Alpha (Loon)
 
 TRAVERSE_ALPHA_SETTINGS = {
@@ -477,8 +478,24 @@ TRAVERSE_ALPHA_KEY_TEMPLATE = {
           else "units_mode" if key == "units_mode" else "general")
     for key in TRAVERSE_ALPHA_SETTINGS}
 
-# No write templates until a write to an Alpha has been seen (see above).
-TRAVERSE_ALPHA_WRITE_TEMPLATES = {}
+# The Alpha's own write templates: each screen carries that screen's rows from
+# TRAVERSE_ALPHA_SETTINGS, resolved against the Alpha's own settings list, plus
+# Sports.Plans.Source (on every screen of every Ambit3-family SuuntoLink write captured so far).
+# Units.Mode goes alone and is followed by the whole units screen, as write_one() does for every
+# model. No Pods group: the Alpha's screens have no pod rows. To be checked against the Alpha's
+# own USB capture when André takes it.
+def _alpha_screen(name):
+    rows = [TRAVERSE_ALPHA_SETTINGS[key] for key, screen in TRAVERSE_ALPHA_KEY_TEMPLATE.items()
+            if screen == name and key != "plans_source"]
+    return sorted(rows) + ["Sports.Plans.Source"]
+
+
+TRAVERSE_ALPHA_WRITE_TEMPLATES = {
+    "general": _alpha_screen("general"),
+    "units": _alpha_screen("units"),
+    "units_mode": [TRAVERSE_ALPHA_SETTINGS["units_mode"]],
+    "personal": _alpha_screen("personal"),
+}
 
 
 def write_templates(product_id):

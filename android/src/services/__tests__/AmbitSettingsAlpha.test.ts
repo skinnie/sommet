@@ -1,6 +1,6 @@
-// The Traverse Alpha ("Loon") reads with its OWN settings table, read only, and never with the
-// Traverse's (André, 2026-12-02: "each one it's thing..let's not mix stuff"). Same rule as the
-// desktop's settings_write.TRAVERSE_ALPHA_SETTINGS / _WRITES_UNVERIFIED.
+// The Traverse Alpha ("Loon") reads and writes with its OWN settings table and write templates,
+// never with the Traverse's (André, 2026-12-02: "each one it's thing..let's not mix stuff", then
+// "lift it"). Same as the desktop's settings_write.TRAVERSE_ALPHA_SETTINGS / _WRITE_TEMPLATES.
 
 const mockInfo = { model: 'Loon', name: 'Suunto Traverse Alpha' };
 jest.mock('../../native/AmbitUsbModule', () => ({
@@ -27,6 +27,7 @@ import { readAmbitSettings } from '../AmbitSettingsService';
 import {
   TRAVERSE_ALPHA_SETTINGS_FIELDS, TRAVERSE_SETTINGS_FIELDS,
 } from '../AmbitSettingsReader';
+import { WRITE_TEMPLATES, KEY_SCREEN } from '../AmbitSettingsTemplates';
 
 async function readAs(model: string, name: string) {
   mockInfo.model = model;
@@ -42,11 +43,14 @@ test('the Alpha has its own table', () => {
   expect(TRAVERSE_ALPHA_SETTINGS_FIELDS.length).toBeGreaterThan(0);
 });
 
-test('an Alpha reads with its own table, read only', async () => {
+test('an Alpha reads with its own table and writes with its own templates', async () => {
   const { done, fields } = await readAs('Loon', 'Suunto Traverse Alpha');
   expect(fields).toBe(TRAVERSE_ALPHA_SETTINGS_FIELDS);
-  expect(done.readOnly).toBe(true);
-  expect(done.writeDevice).toBeUndefined();
+  expect(done.readOnly).toBeFalsy();
+  expect(done.writeDevice).toBe('traverse_alpha');
+  expect(WRITE_TEMPLATES.traverse_alpha).not.toBe(WRITE_TEMPLATES.traverse);
+  expect(KEY_SCREEN.traverse_alpha.tones).toBe('general');
+  expect(WRITE_TEMPLATES.traverse_alpha.general).toContain(0x02);   // Audio.Mode, its own number
 });
 
 test('a Traverse still reads with the Traverse table and stays writable', async () => {

@@ -50,7 +50,7 @@ export interface ReadSettingsState {
   phase: 'idle' | 'connecting' | 'reading' | 'done' | 'error';
   settings?: DecodedSetting[];
   fields?: SettingField[];
-  // Which write plumbing the caller should pass back on a write - 'ambit3' | 'traverse' |
+  // Which write plumbing the caller should pass back on a write - 'ambit3' | 'traverse' | 'traverse_alpha' |
   // 'kailash'. Undefined means read-only (Ambit 1/2). See AmbitSettingsWriter.WriteDevice.
   writeDevice?: WriteDevice;
   isKailash?: boolean;
@@ -120,21 +120,17 @@ export async function readAmbitSettings(report: (s: ReadSettingsState) => void):
       return;
     }
 
-    // Traverse Alpha: its own table from its own settings list (fw 2.0.22), read only until a write
-    // to an Alpha has been seen (desktop settings_write._WRITES_UNVERIFIED).
-    if (isTraverseAlpha) {
-      const settings = decodeSettings(await readSettingsRaw(), TRAVERSE_ALPHA_SETTINGS_FIELDS);
-      onState({ phase: 'done', settings, deviceName, readOnly: true });
-      return;
-    }
-
     // Per-device field table AND write plumbing, keyed off the connected watch: each schema
     // family assigns its own entry ids, so one table can't serve all three.
     const traverse = isTraverse(deviceName);
+    // Traverse Alpha: its own table and write templates from its own settings list (fw 2.0.22),
+    // never the Traverse's (André, 2026-12-02); writable since he lifted it that day.
     const fields = isKailash ? KAILASH_SETTINGS_FIELDS
+      : isTraverseAlpha ? TRAVERSE_ALPHA_SETTINGS_FIELDS
       : traverse ? TRAVERSE_SETTINGS_FIELDS
       : AMBIT3_SETTINGS_FIELDS;
-    const writeDevice: WriteDevice = isKailash ? 'kailash' : traverse ? 'traverse' : 'ambit3';
+    const writeDevice: WriteDevice = isKailash ? 'kailash' : isTraverseAlpha ? 'traverse_alpha'
+      : traverse ? 'traverse' : 'ambit3';
     const settings = decodeSettings(await readSettingsRaw(), fields);
     onState({ phase: 'done', settings, fields, writeDevice, isKailash, deviceName });
   } catch (e: any) {
