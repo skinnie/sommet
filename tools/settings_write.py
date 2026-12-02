@@ -420,9 +420,11 @@ for _extra in _TRAVERSE_EXTRA.values():
 # Units.Compass has a third value (2 = cardinal), and there are no Movescount credentials.
 #
 # Writable since 2026-12-02 (André: "lift it"), with write templates built from this table and
-# the Alpha's own settings list (TRAVERSE_ALPHA_WRITE_TEMPLATES). No SuuntoLink write to an
-# Alpha has been captured yet (the two captures of 2026-12-02 hold no watch traffic); André will
-# take a USB capture later, and the templates get checked against it then.
+# the Alpha's own settings list (TRAVERSE_ALPHA_WRITE_TEMPLATES). Seen on André's real Alpha the
+# same day: every row of this table is an entry of its 0x1100 reply; Display.Invert 0 -> 1
+# written and read back with only entry 0x2f changed (58 entries before and after); the units
+# and personal screens re-written with their current values changed nothing. No SuuntoLink
+# write to an Alpha has been captured yet; André will take a USB capture later.
 TRAVERSE_ALPHA_PRODUCT_ID = 0x002D  # Traverse Alpha (Loon)
 
 TRAVERSE_ALPHA_SETTINGS = {
@@ -483,8 +485,8 @@ TRAVERSE_ALPHA_KEY_TEMPLATE = {
 # TRAVERSE_ALPHA_SETTINGS, resolved against the Alpha's own settings list, plus
 # Sports.Plans.Source (on every screen of every Ambit3-family SuuntoLink write captured so far).
 # Units.Mode goes alone and is followed by the whole units screen, as write_one() does for every
-# model. No Pods group: the Alpha's screens have no pod rows. To be checked against the Alpha's
-# own USB capture when André takes it.
+# model. No Pods group: the Alpha's screens have no pod rows (its reply has one, and the watch
+# keeps it untouched when a write leaves it out - seen 2026-12-02).
 def _alpha_screen(name):
     rows = [TRAVERSE_ALPHA_SETTINGS[key] for key, screen in TRAVERSE_ALPHA_KEY_TEMPLATE.items()
             if screen == name and key != "plans_source"]
