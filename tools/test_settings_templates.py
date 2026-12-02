@@ -47,7 +47,11 @@ class Tables(unittest.TestCase):
         self.assertIs(S.write_templates(TRAVERSE_ALPHA), S.TRAVERSE_ALPHA_WRITE_TEMPLATES)
         self.assertIs(S.key_template(TRAVERSE_ALPHA), S.TRAVERSE_ALPHA_KEY_TEMPLATE)
         self.assertIsNot(S.TRAVERSE_ALPHA_SETTINGS, S.TRAVERSE_SETTINGS)
-        for pid in (AMBIT3, 0x001C, 0x001E, 0x002C, None):
+        # And the Vertical its own (2026-12-02, from its own list and reply).
+        self.assertIs(S.settings_table(0x002C), S.VERTICAL_SETTINGS)
+        self.assertIs(S.write_templates(0x002C), S.VERTICAL_WRITE_TEMPLATES)
+        self.assertIs(S.key_template(0x002C), S.VERTICAL_KEY_TEMPLATE)
+        for pid in (AMBIT3, 0x001C, 0x001E, None):
             self.assertIs(S.settings_table(pid), S.AMBIT3_SETTINGS)
             self.assertIs(S.write_templates(pid), S.AMBIT3_WRITE_TEMPLATES)
             self.assertIs(S.key_template(pid), S.AMBIT3_KEY_TEMPLATE)
@@ -384,7 +388,7 @@ class Captures(unittest.TestCase):
             self.assertIn(0x002C, S._UNSUPPORTED_ON_MODEL[key], key)
             self.assertNotIn(AMBIT3, S._UNSUPPORTED_ON_MODEL[key], key)
 
-    def test_vertical_reads_with_its_own_numbers_and_never_writes(self):
+    def test_vertical_reads_and_writes_with_its_own_numbers(self):
         import sbem_schema
         import write_nav
         peak = sbem_schema.load(write_nav.descriptor_for_product_id(0x001B)
@@ -398,15 +402,28 @@ class Captures(unittest.TestCase):
         self.assertEqual(eid(peak, "Units.Language"), 17)
         self.assertEqual(eid(vertical, "Units.Language"), 18)
         self.assertEqual(len(vertical.fields) + len(vertical.groups) + len(vertical.queries), 336)
-        self.assertIn(0x002C, S._WRITES_UNVERIFIED)
+        # Writable since 2026-12-02, with its own table and templates (written on André's Vertical:
+        # Display.Invert 1 -> 0 confirmed, 66 entries before and after, only 0x27 changed).
+        self.assertNotIn(0x002C, S._WRITES_UNVERIFIED)
+        self.assertIs(S.settings_table(0x002C), S.VERTICAL_SETTINGS)
+        self.assertIs(S.write_templates(0x002C), S.VERTICAL_WRITE_TEMPLATES)
+        self.assertNotIn("storm_alarm", S.VERTICAL_SETTINGS)
+        self.assertNotIn("alti_baro_profile", S.VERTICAL_SETTINGS)
+        for key, screen in S.VERTICAL_KEY_TEMPLATE.items():
+            self.assertIn(S.VERTICAL_SETTINGS[key], S.VERTICAL_WRITE_TEMPLATES[screen], key)
+        # The entry numbers of André's Vertical's own 0x1100 reply (2026-12-02).
+        self.assertEqual({k: eid(vertical, v) for k, v in S.VERTICAL_SETTINGS.items()
+                          if k in ("display_dark", "backlight_mode", "gender", "plans_source")},
+                         {"display_dark": 0x27, "backlight_mode": 0x21, "gender": 0x19,
+                          "plans_source": 0x2C})
         # A reply laid out by the Vertical's own numbers: language English (18), units Imperial (8)
         ent = lambda i, d: bytes([i, len(d)]) + d
         reply = b"SBEM0102" + ent(18, b"\x02") + ent(8, b"\x01")
         got = S.read_all(reply, path, 0x002C)["settings"]
         self.assertEqual((got["language"]["value"], got["units_mode"]["value"]), (2, 1))
-        self.assertFalse(got["language"]["writable"])
-        self.assertFalse(got["storm_alarm"]["ok"])
-        self.assertFalse(got["alti_baro_profile"]["ok"])
+        self.assertTrue(got["language"]["writable"])
+        self.assertNotIn("storm_alarm", got)
+        self.assertNotIn("alti_baro_profile", got)
         # the old behaviour, for the record: the Peak's numbers read the same bytes as other settings
         old = S.read_all(reply, write_nav.descriptor_for_product_id(0x001B)
                          or sbem_schema.default_descriptor(), 0x001B)["settings"]

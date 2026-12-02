@@ -85,8 +85,9 @@ _UNSUPPORTED_ON_MODEL = {
 # and no watch has shown what a settings write looks like there (CLAUDE.md: a change to what is
 # written to a watch is not finished until it was seen working on a real watch). Lift per model
 # when that model has taken a write. The Traverse Alpha was lifted by André on 2026-12-02 ("lift
-# it"), ahead of its own capture: see TRAVERSE_ALPHA_WRITE_TEMPLATES.
-_WRITES_UNVERIFIED = {AMBIT3_VERTICAL_PRODUCT_ID}
+# it"), ahead of its own capture: see TRAVERSE_ALPHA_WRITE_TEMPLATES. The Vertical the same day,
+# with André's own Vertical plugged in: see VERTICAL_WRITE_TEMPLATES.
+_WRITES_UNVERIFIED = set()
 
 # key -> a unique suffix of the real schema path (matched via .endswith(), so
 # "Display.Invert" only ever matches sml.DeviceSettings.Display.Invert, not some other
@@ -498,10 +499,80 @@ TRAVERSE_ALPHA_WRITE_TEMPLATES = {
 }
 
 
+# ============================== Ambit3 Vertical ===============================
+#
+# Its own table, from its own settings list (fw 1.1.22): the list rebuilt from its firmware
+# (assets/descr+FROM-FIRMWARE-Kaka+1.1.22) is byte for byte the one André's Vertical gave
+# SuuntoLink (2026-12-02), and every entry number below is in the 0x1100 reply André's own
+# Vertical sent that day. No Alti-baro profile and no storm alarm (_UNSUPPORTED_ON_MODEL above).
+#
+# Write templates: the reply has the Ambit3 shape - the Pods group (8 records) and
+# Sports.Plans.Source - so each screen carries its own rows plus those two, as SuuntoLink does
+# for the Peak. Writable since 2026-12-02 (André: "lift it", Vertical plugged in).
+VERTICAL_SETTINGS = {
+    "language": "Units.Language",                                  # 0x12
+    "date_format": "Date.Format",                                  # 0x01
+    "time_format": "Time.Format",                                  # 0x14
+    "gps_time_keeping": "Time.GPSTimeKeeping",                     # 0x15
+    "units_mode": "Units.Mode",                                    # 0x08
+    "distance_unit": "Units.Distance",                             # 0x0b
+    "gps_position_format": "GpsPositionFormat",                    # 0x04
+    "compass_declination": "Compass.Declination",                  # 0x05
+    "button_lock_time_mode": "ButtonLock.TimeMode",                # 0x07
+    "button_lock_sport_mode": "ButtonLock.SportMode",              # 0x06
+    "tones": "Audio.Mode",                                         # 0x02
+    "display_dark": "Display.Invert",                              # 0x27
+    "backlight_mode": "Display.Backlight.Mode",                    # 0x21
+    "backlight_brightness": "Display.Backlight.Brightness",        # 0x22
+    "units_orientation": "Units.Orientation",                      # 0x13
+    "air_pressure_unit": "Units.AirPressure",                      # 0x09
+    "altitude_unit": "Units.Altitude",                             # 0x0a
+    "compass_unit": "Units.Compass",                               # 0x10
+    "heartrate_unit": "Units.Heartrate",                           # 0x11
+    "height_unit": "Units.Height",                                 # 0x0c
+    "temperature_unit": "Units.Temperature",                       # 0x0d
+    "vertical_speed_unit": "Units.VerticalSpeed",                  # 0x0e
+    "weight_unit": "Units.Weight",                                 # 0x0f
+    "gender": "Personal.Gender",                                   # 0x19
+    "birth_date": "Personal.BirthDay",                             # 0x1f
+    "body_height": "Personal.Height",                              # 0x1e
+    "body_weight": "Personal.Weight",                              # 0x1a
+    "max_hr": "Personal.MaxHR",                                    # 0x1b
+    "rest_hr": "Personal.RestHR",                                  # 0x1c
+    "activity_level": "Personal.ActivityLevel",                    # 0x1d
+    "plans_source": "Sports.Plans.Source",                         # 0x2c
+}
+_VERTICAL_UNITS = ("date_format", "time_format", "distance_unit", "air_pressure_unit",
+                   "altitude_unit", "compass_unit", "heartrate_unit", "height_unit",
+                   "temperature_unit", "vertical_speed_unit", "weight_unit")
+_VERTICAL_PERSONAL = ("gender", "birth_date", "body_height", "body_weight", "max_hr", "rest_hr",
+                      "activity_level")
+VERTICAL_KEY_TEMPLATE = {
+    key: ("units" if key in _VERTICAL_UNITS else "personal" if key in _VERTICAL_PERSONAL
+          else "units_mode" if key == "units_mode" else "general")
+    for key in VERTICAL_SETTINGS}
+
+
+def _vertical_screen(name):
+    rows = [VERTICAL_SETTINGS[key] for key, screen in VERTICAL_KEY_TEMPLATE.items()
+            if screen == name and key != "plans_source"]
+    return sorted(rows) + ["Pods+Pod.Type", "Sports.Plans.Source"]
+
+
+VERTICAL_WRITE_TEMPLATES = {
+    "general": _vertical_screen("general"),
+    "units": _vertical_screen("units"),
+    "units_mode": [VERTICAL_SETTINGS["units_mode"]],
+    "personal": _vertical_screen("personal"),
+}
+
+
 def write_templates(product_id):
     """The per-screen write templates SuuntoLink itself uses for this watch."""
     if product_id == TRAVERSE_ALPHA_PRODUCT_ID:
         return TRAVERSE_ALPHA_WRITE_TEMPLATES
+    if product_id == AMBIT3_VERTICAL_PRODUCT_ID:
+        return VERTICAL_WRITE_TEMPLATES
     return TRAVERSE_WRITE_TEMPLATES if product_id == TRAVERSE_PRODUCT_ID \
         else AMBIT3_WRITE_TEMPLATES
 
@@ -510,6 +581,8 @@ def key_template(product_id):
     """Which template carries each curated key on this watch."""
     if product_id == TRAVERSE_ALPHA_PRODUCT_ID:
         return TRAVERSE_ALPHA_KEY_TEMPLATE
+    if product_id == AMBIT3_VERTICAL_PRODUCT_ID:
+        return VERTICAL_KEY_TEMPLATE
     return TRAVERSE_KEY_TEMPLATE if product_id == TRAVERSE_PRODUCT_ID \
         else AMBIT3_KEY_TEMPLATE
 
@@ -788,6 +861,8 @@ def settings_table(product_id):
         return KAILASH_SETTINGS
     if product_id == TRAVERSE_ALPHA_PRODUCT_ID:
         return TRAVERSE_ALPHA_SETTINGS
+    if product_id == AMBIT3_VERTICAL_PRODUCT_ID:
+        return VERTICAL_SETTINGS
     return TRAVERSE_SETTINGS if product_id == TRAVERSE_PRODUCT_ID else AMBIT3_SETTINGS
 
 _ENUM_RE = re.compile(r"^enum:(.+)$")

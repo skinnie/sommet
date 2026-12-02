@@ -25,7 +25,7 @@ jest.mock('../AmbitSettingsReader', () => ({
 
 import { readAmbitSettings } from '../AmbitSettingsService';
 import {
-  TRAVERSE_ALPHA_SETTINGS_FIELDS, TRAVERSE_SETTINGS_FIELDS,
+  TRAVERSE_ALPHA_SETTINGS_FIELDS, TRAVERSE_SETTINGS_FIELDS, VERTICAL_SETTINGS_FIELDS,
 } from '../AmbitSettingsReader';
 import { WRITE_TEMPLATES, KEY_SCREEN } from '../AmbitSettingsTemplates';
 
@@ -51,6 +51,16 @@ test('an Alpha reads with its own table and writes with its own templates', asyn
   expect(WRITE_TEMPLATES.traverse_alpha).not.toBe(WRITE_TEMPLATES.traverse);
   expect(KEY_SCREEN.traverse_alpha.tones).toBe('general');
   expect(WRITE_TEMPLATES.traverse_alpha.general).toContain(0x02);   // Audio.Mode, its own number
+});
+
+test('a Vertical reads and writes with its own table and templates', async () => {
+  const { done, fields } = await readAs('Kaka', 'Suunto Ambit3 Vertical');
+  expect(fields).toBe(VERTICAL_SETTINGS_FIELDS);
+  expect(done.readOnly).toBeFalsy();
+  expect(done.writeDevice).toBe('vertical');
+  expect(KEY_SCREEN.vertical.display_dark).toBe('general');
+  expect(WRITE_TEMPLATES.vertical.general).toContain(0x27);   // Display.Invert, its own number
+  expect(WRITE_TEMPLATES.vertical.general).toContain(0x43);   // Pods, as in its own reply
 });
 
 test('a Traverse still reads with the Traverse table and stays writable', async () => {

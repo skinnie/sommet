@@ -1803,8 +1803,8 @@ export const KAILASH_FIELDS: SettingField[] = [
   }
 ];
 
-/** Ambit3 Vertical: its own entry numbers (28 of the Peak's 33 differ), from a descriptor rebuilt
- *  from the firmware. Read only: no write has been seen on a Vertical. */
+/** Ambit3 Vertical: its own entry numbers (28 of the Peak's 33 differ), from its own settings list
+ *  (fw 1.1.22), with its own write templates (written on André's Vertical, 2026-12-02). */
 export const VERTICAL_FIELDS: SettingField[] = [
   {
     "key": "language",
@@ -3482,6 +3482,52 @@ export const WRITE_TEMPLATES: Record<string, Record<string, number[]>> = {
     27,
     48
   ]
+},
+  "vertical": {
+  "general": [
+    2,
+    6,
+    7,
+    5,
+    34,
+    33,
+    39,
+    4,
+    67,
+    44,
+    21,
+    18,
+    19
+  ],
+  "units": [
+    1,
+    67,
+    44,
+    20,
+    9,
+    10,
+    16,
+    11,
+    17,
+    12,
+    13,
+    14,
+    15
+  ],
+  "units_mode": [
+    8
+  ],
+  "personal": [
+    29,
+    31,
+    25,
+    30,
+    27,
+    28,
+    26,
+    67,
+    44
+  ]
 }
 };
 
@@ -3586,6 +3632,39 @@ export const KEY_SCREEN: Record<string, Record<string, string | null>> = {
   "sunset_alert": "general",
   "sunset_alert_minutes": "general",
   "alti_baro_profile": "general",
+  "units_orientation": "general",
+  "air_pressure_unit": "units",
+  "altitude_unit": "units",
+  "compass_unit": "units",
+  "heartrate_unit": "units",
+  "height_unit": "units",
+  "temperature_unit": "units",
+  "vertical_speed_unit": "units",
+  "weight_unit": "units",
+  "gender": "personal",
+  "birth_date": "personal",
+  "body_height": "personal",
+  "body_weight": "personal",
+  "max_hr": "personal",
+  "rest_hr": "personal",
+  "activity_level": "personal",
+  "plans_source": "general"
+},
+  "vertical": {
+  "language": "general",
+  "date_format": "units",
+  "time_format": "units",
+  "gps_time_keeping": "general",
+  "units_mode": "units_mode",
+  "distance_unit": "units",
+  "gps_position_format": "general",
+  "compass_declination": "general",
+  "button_lock_time_mode": "general",
+  "button_lock_sport_mode": "general",
+  "tones": "general",
+  "display_dark": "general",
+  "backlight_mode": "general",
+  "backlight_brightness": "general",
   "units_orientation": "general",
   "air_pressure_unit": "units",
   "altitude_unit": "units",
@@ -4315,6 +4394,250 @@ export const ENUM_VALUES: Record<string, Record<number, number[]>> = {
     4,
     5
   ]
+},
+  "vertical": {
+  "1": [
+    0,
+    1
+  ],
+  "2": [
+    0,
+    1,
+    2
+  ],
+  "3": [
+    0,
+    1,
+    2
+  ],
+  "4": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14
+  ],
+  "6": [
+    0,
+    1
+  ],
+  "7": [
+    0,
+    1
+  ],
+  "8": [
+    0,
+    1,
+    2
+  ],
+  "9": [
+    0,
+    1
+  ],
+  "10": [
+    0,
+    1
+  ],
+  "11": [
+    0,
+    1
+  ],
+  "12": [
+    0,
+    1
+  ],
+  "13": [
+    0,
+    1
+  ],
+  "14": [
+    0,
+    1
+  ],
+  "15": [
+    0,
+    1
+  ],
+  "16": [
+    0,
+    1
+  ],
+  "17": [
+    0,
+    1
+  ],
+  "18": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16
+  ],
+  "19": [
+    0,
+    1
+  ],
+  "20": [
+    0,
+    1
+  ],
+  "21": [
+    0,
+    1
+  ],
+  "23": [
+    0,
+    1
+  ],
+  "25": [
+    0,
+    1
+  ],
+  "33": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "38": [
+    0,
+    1
+  ],
+  "44": [
+    0,
+    1
+  ],
+  "45": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "47": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "52": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "226": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+  ],
+  "233": [
+    0,
+    1
+  ],
+  "244": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6
+  ],
+  "245": [
+    0,
+    1
+  ],
+  "246": [
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "247": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+  ],
+  "254": [
+    0,
+    1,
+    2,
+    3,
+    10,
+    11,
+    12,
+    25,
+    69
+  ],
+  "277": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "278": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "295": [],
+  "296": [
+    3
+  ],
+  "298": [
+    0,
+    1
+  ]
 }
 };
 
@@ -4367,6 +4690,23 @@ export const BOOL_ENTRIES: Record<string, number[]> = {
   212,
   238,
   265
+],
+  "vertical": [
+  22,
+  35,
+  36,
+  37,
+  39,
+  50,
+  58,
+  59,
+  89,
+  224,
+  258,
+  299,
+  317,
+  321,
+  336
 ]
 };
 
