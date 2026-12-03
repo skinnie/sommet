@@ -7,6 +7,91 @@ they land, on the way to what André/Vincent have been calling "V3": wireless sy
 
 ---
 
+## 2026-12-03: 0.2.69 in short: what to know before you update
+
+Every change since 0.2.68 is listed in the sections below. Before you update:
+
+1. **Desktop: moves download again on a watch with many moves** (GitHub #27). The first
+   download by cable reads the whole move log at about 34 KB/s, so a full log takes nearly 3
+   minutes. Sommet gave up at 3 minutes, then wrongly said its helper had stopped. It now
+   allows 15 minutes and says plainly if the watch ever runs out of time.
+2. **Desktop: Open App Builder opens the browser again on newer Linux** (GitHub #27), and the
+   page shows the address to click.
+3. **Traverse Alpha and Ambit3 Vertical settings can be changed,** on the desktop and Android.
+   Each watch now has its own settings list, read from its own files. Seen working from the
+   desktop on a real Alpha (dark display, light colour) and a real Vertical (dark display).
+4. **Kailash:** its settings are again exactly the 7R app's (the 20 added in 0.2.68 are
+   gone), its first Bluetooth link to a computer works, it gets no training plans, and the
+   pairing hint names its own menu.
+5. **Bluetooth:** a link BlueZ leaves behind no longer stops a pairing with "turn Bluetooth off
+   and on".
+6. **Not yet seen on a real watch:**
+   - switching units on the Traverse Alpha and the Vertical;
+   - any Traverse Alpha or Vertical settings write from Android (checked with tests only);
+   - the Windows Bluetooth opener for a paired Kailash that links again (below).
+
+---
+
+## 2026-12-03: Found in the review before 0.2.69
+
+- Plan sync: a watch plugged in while the app still had the previous watch's model (a Peak after
+  a Kailash) got no plan for that connection. It is tried again once the watch's own model is
+  read.
+- Desktop Bluetooth: when BlueZ still holds the last watch's link, the pair search ends with a
+  sentence saying so, instead of asking to choose "Pair with app" again.
+- Windows Bluetooth: a paired Kailash that links again without a new subscription gets the
+  opener too, from the link's own clock, as on Linux. Not yet seen on a real watch.
+- Timeouts: the sentence gives the real limit (seconds under 90 s) and no longer says "watch"
+  for a bike computer; the moves read keeps its own.
+- Open App Builder: on Linux the browser is started with its own environment; the tool's own
+  is no longer swapped while its server runs.
+- Android: an Alpha whose model reads empty is still recognised by its name (it fell to the
+  Ambit3 table); the Kailash's "no training plans" message is translated.
+- Fixed from 0.2.68's own changes: Testing mode with an Ambit1/2 reads the demo sport modes;
+  an Ambit2 sport mode can't take a multisport's name; a sport-mode rename over 16 characters is
+  refused, not cut; the Total ascent tile hides without a total; Android reads an Ambit1/2
+  region with no root record as no modes; the home position is gone from a code sample.
+
+## 2026-12-03: Moves by cable: 15 minutes for a first download (GitHub #27)
+
+- A user's Ambit 3 Sport (Debian sid, AppImage) found the watch, read its information, updated
+  the clock and GPS data, but no move came: loading, then none, then "Sommet's watch helper
+  isn't running - close Sommet and open it again".
+- Measured on a real Ambit 3 Sport: the cable reads the move log at about 34 KB/s. A full log is
+  5,526,464 bytes, about 163 s of reading before a move is decoded, and the helper allowed 180 s.
+  When it ran out, the request was dropped without a reply, which the app reads as a stopped
+  helper.
+- Now: 15 minutes for the move download, and any watch tool that runs out of time answers with
+  "The watch took more than N minutes to answer. Keep it plugged in on its time screen and try
+  again." Checked with tests and the timing on the real Sport; a full log has not been
+  downloaded here.
+
+## 2026-12-02: Traverse Alpha and Ambit3 Vertical: their own settings, writable
+
+- Each model now has its own settings table and write templates, built from its own settings
+  layout, not a sibling's. The Alpha has the light colour (Red / White) the Traverse menu lacks;
+  the Vertical has its own entry numbers.
+- Seen on real watches, written from the desktop: Alpha dark display and light colour (only
+  that entry changed), Vertical dark display. Android uses the same templates; its writes are
+  checked with tests only, not yet on a watch.
+
+## 2026-11-27: Kailash fixes
+
+- Pairing hint: a Kailash has no "Sync now"; it pairs from Options > CONNECTIVITY and syncs by
+  itself when the link is up. The desktop and Android hints say so.
+- A Bluetooth link BlueZ still lists after it was dropped is logged, not reported as a pairing
+  problem, so pairing no longer stops with "turn Bluetooth off and on".
+- The POI reader is removed: the Kailash has no POIs (its home location is a setting).
+- Daily steps: a reply can hold fewer than 31 days (seen on a real Kailash).
+- The plan sync checks the model again when it runs, so a Kailash plugged in after another
+  watch gets no training plan.
+
+## 2026-11-29: Open App Builder on newer Linux (GitHub #27)
+
+- On Debian sid the browser did not start: the packaged helper passed its own libraries to it.
+  The browser now starts with the system's environment, and the App Zone page shows the
+  address (127.0.0.1) to open by hand.
+
 ## 2026-11-26: Kailash settings: the 7R app's, nothing more
 
 - The Kailash's settings in Sommet are again exactly what the 7R app offers, on the desktop
