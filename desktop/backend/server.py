@@ -7840,7 +7840,7 @@ class Handler(BaseHTTPRequestHandler):
         # own. Its region is a different format entirely (76-byte blob, pre-SBEM - see
         # docs/ambit1_sport_mode_format.md), so ONLY the decoder differs; every consumer
         # above this line is shared.
-        if selected_is_legacy():
+        if selected_is_legacy() and not demo_ambit():
             # Ambit1 and Ambit2/2S/2R: one region read, decoded the same way for all four
             # (watch-protocol/10 L5, 2026-11-26) - see _customodes_read_legacy.
             self._customodes_read_legacy()

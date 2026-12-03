@@ -95,6 +95,8 @@ describe('Ambit1/2 sport-mode create and delete', () => {
     expect(() => deleteLegacyModeRegion(a2, 'Cycling', 'Duck')).toThrow(/multisport Duathlon/);
     expect(() => deleteLegacyModeRegion(a2, 'Transition', 'Duck')).toThrow(/multisport Duathlon/);
     expect(() => createLegacyModeRegion(a2, 'Running', 3, 'Duck')).toThrow(/already has/);
+    // Review before 0.2.69: nor a multisport's name (same as the desktop).
+    expect(() => createLegacyModeRegion(a2, 'Duathlon', 3, 'Duck')).toThrow(/already has/);
     expect(() => createLegacyModeRegion(a2, 'Nope', 7, 'Duck')).toThrow(/not one SuuntoLink offers/);
     expect(() => createLegacyModeRegion(a2, 'Nope', 3, 'Bluebird')).toThrow(/not the Bluebird/);
     expect(() => createLegacyModeRegion(a2, 'Seventeen chars!!', 3, 'Duck')).toThrow(/16 characters/);

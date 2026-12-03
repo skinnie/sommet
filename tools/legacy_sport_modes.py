@@ -351,6 +351,10 @@ def patch_region(data, mode, patch):
             new = (new | SENSOR_SEARCH) if new & SENSOR_BITS else (new & ~SENSOR_SEARCH)
         _put_u16(out, blob + lay["pods"], new)
     if "name" in patch:
+        # Too long is refused, as create_mode does, not cut to 16 on the watch with an ok
+        # (review before 0.2.69).
+        if len(str(patch["name"]).strip().encode("latin-1", "replace")) > NAME_LEN:
+            raise ValueError(f"a sport mode name holds {NAME_LEN} characters on this watch")
         old_name = bytes(data[blob:blob + NAME_LEN]).split(b"\x00")[0]
         new_name = _name_bytes(patch["name"], NAME_LEN).split(b"\x00")[0]
         place = _mode_place(data, blob)
@@ -878,8 +882,10 @@ def create_mode(data, name, activity_id, variant, now=None, rows=None):
     if len(raw.encode("latin-1", "replace")) > NAME_LEN:
         raise ValueError(f"a sport mode name holds {NAME_LEN} characters on this watch")
     modes_at, modes = _mode_list(data)
-    if raw in {m[2] for m in modes}:
-        raise ValueError(f"the watch already has a sport mode named {raw!r}")
+    # A multisport's name too (review before 0.2.69): edits find entries by name, so two menu
+    # entries sharing one could pick the wrong one. An Ambit1 has no menu groups.
+    if raw in {m[2] for m in modes} | {g["name"] for g in _group_list(data)[1]}:
+        raise ValueError(f"the watch already has a sport mode or multisport named {raw!r}")
     activity_id = int(activity_id)
     if activity_id not in SELECTABLE_ACTIVITIES:
         raise ValueError(f"sport {activity_id} is not one SuuntoLink offers for a sport mode")

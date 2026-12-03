@@ -110,6 +110,9 @@ describe('Ambit1/2 sport-mode patch (same bytes as the desktop)', () => {
     }
     expect(Array.from(patchLegacySportModeRegion(synthetic(90), 0, { name: 'Running' }))).toEqual(Array.from(synthetic(90)));
     expect(() => patchLegacySportModeRegion(synthetic(90), 1, { name: 'Bike' })).not.toThrow();
+    // Review before 0.2.69: too long is refused, not cut to 16 (same as the desktop).
+    expect(() => patchLegacySportModeRegion(synthetic(90), 1, { name: 'Trail Running Long' })).toThrow(/16 characters/);
+    expect(() => patchLegacySportModeRegion(synthetic(90), 1, { name: 'Trail Running Lo' })).not.toThrow();
   });
 
   it('Ambit1: HR limits "on" with 0/0 is refused (no on/off field)', () => {

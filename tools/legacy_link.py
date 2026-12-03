@@ -703,8 +703,8 @@ def route_remove(name, write=False, backup_dir=None):
     (legacy_route.remove: the other routes byte for byte, flash_write with the 0x0b18 tail
     0xFFFFFA1A), then the waypoint list rewritten without that route's waypoints (0x0b04 + one
     0x0b05 each, as poi_remove). No capture shows SuuntoLink removing a route; the bytes are the
-    captured region format, as route_send and the backup restore write it. The last route is not
-    removed (an empty region is in no capture). Without `write` nothing is sent; with it, the
+    captured region format, as route_send and the backup restore write it. The last route is
+    removed too, leaving an empty route region (Q12 b). Without `write` nothing is sent; with it, the
     region and the list are saved to <backup_dir> first, both are read back, and on a wrong
     read-back both copies are written back once."""
     import time                                               # noqa: PLC0415

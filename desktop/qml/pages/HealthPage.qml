@@ -237,10 +237,13 @@ Item {
                     }
                     StatTile {
                         width: tiles.tileWidth
-                        visible: root.hasAscent
+                        // Hidden without a total, and no "null h climbing" without total hours
+                        // (review before 0.2.69; Android already did both).
+                        visible: root.hasAscent && HealthService.watchAscent.total_m != null
                         label: qsTr("Total ascent (watch)")
-                        value: root.hasAscent ? WatchUnits.altitude(HealthService.watchAscent.total_m) : ""
-                        caption: root.hasAscent ? qsTr("%1 h climbing").arg(HealthService.watchAscent.total_hours) : ""
+                        value: visible ? WatchUnits.altitude(HealthService.watchAscent.total_m) : ""
+                        caption: root.hasAscent && HealthService.watchAscent.total_hours != null
+                                 ? qsTr("%1 h climbing").arg(HealthService.watchAscent.total_hours) : ""
                     }
                     StatTile {
                         width: tiles.tileWidth

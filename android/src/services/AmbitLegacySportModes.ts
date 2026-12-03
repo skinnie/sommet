@@ -259,6 +259,11 @@ export function patchLegacySportModeRegion(data: Uint8Array, modeIndex: number, 
     setU16(blob + lay.pods, v);
   }
   if (patch.name !== undefined) {
+    // Too long is refused, as createLegacyModeRegion does, not cut to 16 on the watch with an ok
+    // (review before 0.2.69; tools/legacy_sport_modes.py patch_region the same).
+    if (Array.from(patch.name.trim()).length > NAME_LEN) {
+      throw new Error(`A sport mode name holds ${NAME_LEN} characters on this watch.`);
+    }
     const oldName = cString(data.subarray(blob, blob + NAME_LEN));
     const newName = cString(latin1(patch.name, NAME_LEN));
     // The mode's place in the 0x0100 list, and the groups of 0x0200 that name only it.
@@ -602,7 +607,13 @@ export function decodeLegacyRegion(data: Uint8Array): LegacyRegion {
 export async function readLegacySportModeRegion(): Promise<LegacyRegion> {
   const b64 = await readLegacyRegion(REGION_ADDR, REGION_BYTES);
   if (!b64) return { modes: [], displays: [], groups: [] };
-  return withMenu(base64ToBytes(b64));
+  // A region with no 0x0003 root (erased, or a short reply) reads as no sport modes, as
+  // readLegacySportModes did before 0.2.68; only the read is forgiving, writes still throw.
+  try {
+    return withMenu(base64ToBytes(b64));
+  } catch {
+    return { modes: [], displays: [], groups: [] };
+  }
 }
 
 function withMenu(data: Uint8Array): LegacyRegion {
@@ -791,7 +802,10 @@ export function createLegacyModeRegion(data: Uint8Array, name: string, activityI
   if (!raw) throw new Error('A sport mode needs a name.');
   if (Array.from(raw).length > NAME_LEN) throw new Error(`A sport mode name holds ${NAME_LEN} characters on this watch.`);
   const { at: modesAt, modes } = modeList(data);
-  if (modes.some(m => m.name === raw)) throw new Error(`The watch already has a sport mode named "${raw}".`);
+  // A multisport's name too, as tools/legacy_sport_modes.py create_mode (review before 0.2.69).
+  if (modes.some(m => m.name === raw) || groupList(data).groups.some(g => g.name === raw)) {
+    throw new Error(`The watch already has a sport mode or multisport named "${raw}".`);
+  }
   if (!LEGACY_SELECTABLE_ACTIVITIES.has(activityId)) throw new Error(`Sport ${activityId} is not one SuuntoLink offers for a sport mode.`);
   const use = legacyUsage(data);
   if (use.used >= use.max) throw new Error(`${use.used}/${use.max} sport modes used: delete one first.`);

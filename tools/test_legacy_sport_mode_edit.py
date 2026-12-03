@@ -291,6 +291,19 @@ def test_rename_clash_and_ambit1_hr():
             assert "already has" in str(exc), exc
     assert LSM.patch_region(synthetic(90), 0, {"name": "Running"}) == synthetic(90)
     LSM.patch_region(synthetic(90), 1, {"name": "Bike"})
+    # Review before 0.2.69: a name over 16 characters is refused, not cut to 16 with an ok;
+    # a new sport mode can't take a multisport's name.
+    try:
+        LSM.patch_region(synthetic(90), 1, {"name": "Trail Running Long"})
+        raise AssertionError("an 18-character name was cut to 16")
+    except ValueError as exc:
+        assert "16 characters" in str(exc), exc
+    assert LSM.patch_region(synthetic(90), 1, {"name": "Trail Running Lo"})
+    try:
+        LSM.create_mode(synthetic(90), "Duathlon", 3, "Duck")
+        raise AssertionError("a sport mode was created with a multisport's name")
+    except ValueError as exc:
+        assert "already has" in str(exc), exc
     off = synthetic(76)
     off = LSM.patch_region(off, 0, {"useHrLimits": False, "heartrateMax": 150, "heartrateMin": 90})
     try:
