@@ -2411,7 +2411,11 @@ class Handler(BaseHTTPRequestHandler):
                 if "=" in m:
                     tool_args += ["--map", m]
             _t_read = time.monotonic()
-            code, out, err = run_tool("exercise_log.py", tool_args,
+            # 15 minutes, not run_tool's 180 s (#27, 2026-12-03): the cable reads the move log at
+            # about 34 KB/s (real Ambit 3 Sport: 135,653 bytes in 4.0 s), and a full log is
+            # 5,526,464 bytes - about 163 s of reading before any move is decoded. A well-used
+            # watch's first download ran out of time. The app sets no time limit of its own here.
+            code, out, err = run_tool("exercise_log.py", tool_args, timeout=900,
                                       product_id=device_pid, serial=device_serial)
             read_ms = int((time.monotonic() - _t_read) * 1000)
             if code != 0:

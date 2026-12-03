@@ -59,7 +59,7 @@ class ToolTimeout(unittest.TestCase):
         self.assertEqual(len(sent), 1)
         status, body = sent[0]
         self.assertEqual(status, 502)
-        self.assertIn("more than 3 minutes", body["error"])
+        self.assertIn("more than 15 minutes", body["error"])
 
 
 if __name__ == "__main__":
