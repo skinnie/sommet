@@ -662,7 +662,7 @@ def _pairing_fix_run(address, serial, over_ble):
     try:
         _code, out, _err = run_tool("ble_bond_fix.py", ["--json", "--address", address, "--write"],
                                     timeout=240, serial=None if over_ble else serial)
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired:   # run_tool returns timeouts now; kept for safety
         return {"ok": False, "error": "the watch did not answer in 4 minutes"}
     return Handler._parse_last_json_line(None, out) or {"ok": False, "error": "no answer"}
 
@@ -1336,9 +1336,19 @@ def run_tool(script, args, timeout=180, stdin=None, product_id=None, serial=None
                else [PYTHON, str(TOOLS_DIR / script), *args])
         if over_ble:
             ble_bridge.bridge.set_dry_run(False)   # the tool's own --write decides what is sent
-        proc = subprocess.run(
-            cmd, cwd=TOOLS_DIR, capture_output=True, text=True, timeout=timeout, env=env,
-            input=stdin)
+        try:
+            proc = subprocess.run(
+                cmd, cwd=TOOLS_DIR, capture_output=True, text=True, timeout=timeout, env=env,
+                input=stdin)
+        except subprocess.TimeoutExpired:
+            # Returned, not raised (#27, 2026-12-03): no handler caught it, so the request died
+            # without a reply and the app said "Sommet's watch helper isn't running - close
+            # Sommet and open it again" while the helper was fine (an Ambit 3 Sport's first
+            # move download ran past 180 s). Exit code 124, like timeout(1).
+            minutes = max(1, round(timeout / 60))
+            msg = (f"The watch took more than {minutes} minute{'s' if minutes != 1 else ''} "
+                   "to answer. Keep it plugged in on its time screen and try again.")
+            return 124, json.dumps({"ok": False, "error": msg, "timed_out": True}), msg
         return proc.returncode, proc.stdout, proc.stderr
     finally:
         if over_ble:
@@ -2405,7 +2415,10 @@ class Handler(BaseHTTPRequestHandler):
                                       product_id=device_pid, serial=device_serial)
             read_ms = int((time.monotonic() - _t_read) * 1000)
             if code != 0:
-                self._send_json(502, {"ok": False, "raw_output": out, "stderr": err})
+                reply = {"ok": False, "raw_output": out, "stderr": err}
+                if code == 124:
+                    reply["error"] = err   # run_tool's plain timeout sentence (#27)
+                self._send_json(502, reply)
                 return
             activities = []
             tmp = Path(tmpdir)
