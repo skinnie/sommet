@@ -50,7 +50,24 @@ def open_browser(url):
     environment is swapped only for the call: the tool itself keeps its own, and its loader has
     already read LD_LIBRARY_PATH anyway.
     """
+    import shutil                                             # noqa: PLC0415
+    import subprocess                                         # noqa: PLC0415
+    import sys                                                # noqa: PLC0415
     import webbrowser                                         # noqa: PLC0415
+    # Linux: xdg-open started with its own environment, so os.environ is never touched while
+    # the tool's server threads may be starting watch tools (review before 0.2.69).
+    # A $BROWSER the user (or a test) set is honoured by webbrowser, below.
+    opener = (shutil.which("xdg-open")
+              if sys.platform.startswith("linux") and not os.environ.get("BROWSER") else None)
+    if opener:
+        try:
+            subprocess.Popen([opener, url], env=system_env(), stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+            return True
+        except OSError:
+            pass
+    # Elsewhere, or no xdg-open: webbrowser with the environment swapped for the call.
     with _browser_lock:
         saved = dict(os.environ)
         try:

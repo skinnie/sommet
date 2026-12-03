@@ -510,6 +510,10 @@ class WinHost:
         if self.device is dev and dev is not None:
             self.link.open_if_silent(OPENER_AFTER_S)
 
+    def _open_if_silent_since(self, dev, linked_at):
+        if self.device is dev and dev is not None:
+            self.link.open_if_silent(time.monotonic() - linked_at)
+
     def _on_write(self, _chrc, args):
         """On a WinRT thread. The request is fetched through its own completion callback, also
         on a WinRT thread, and only the bytes go to the loop. Awaiting GetRequestAsync on the
@@ -650,6 +654,12 @@ class WinHost:
                 return
             self.fast_fails = 0
             self.loop.call_later(EMPTY_LINK_S, self._check_empty, dev)
+            # A bonded watch may keep its subscription and never fire subscribed_clients_changed
+            # (review before 0.2.69); Linux covers that with the watchdog clock. Same here: the
+            # opener once the link has been quiet for OPENER_AFTER_S, when no subscription was
+            # reported. open_if_silent still sends nothing without a subscribed client.
+            self.loop.call_later(OPENER_AFTER_S + 0.1, self._open_if_silent_since,
+                                 dev, time.monotonic())
         except Exception as exc:                           # noqa: BLE001
             print(f"  dial failed: {exc}")
             self.drop("dial failed")

@@ -108,14 +108,13 @@ QtObject {
     property bool lastAutoSyncOk: true
 
     function watchConnected() {
-        console.info("[plan-sync] watch connected: autoSync", store.settings.autoSync,
-                    "demo", DeviceService.demoMode, "serial", DeviceService.serial,
-                    "entries", store.draftEntries().length, "syncedFor", store.syncedFor)
         if (!store.settings.autoSync || DeviceService.demoMode) return
         if (!DeviceCapabilities.supportsTrainingPlans) return   // a Kailash: no plans on it
         const key = DeviceService.serial || DeviceService.model
         if (!key || key === store.syncedFor) return
         if (store.draftEntries().length === 0) return
+        // Logged only when a sync starts: this also runs on every device-info refresh.
+        console.info("[plan-sync] watch connected: entries", store.draftEntries().length)
         store.syncedFor = key
         // The sport -> mode matching needs this watch's own modes; read them fresh (a different
         // watch than last time has different names), then sync when they land.
@@ -129,8 +128,9 @@ QtObject {
         store.pending = false
         if (TrainingProgramService.installing || !DeviceService.deviceInfoOk) return
         // Again here: on connect the model can still be the previous watch's (a Kailash plugged
-        // in while a Peak was linked, 2026-11-26), and the backend then refused it.
-        if (!DeviceCapabilities.supportsTrainingPlans) return
+        // in while a Peak was linked, 2026-11-26), and the backend then refused it. Not counted
+        // as synced, so the watch's own model, once read, gets its sync (deviceWatch below).
+        if (!DeviceCapabilities.supportsTrainingPlans) { store.syncedFor = ""; return }
         const entries = store.entriesWithMode(store.draftEntries(), store.defaultMode)
         console.info("[plan-sync] syncing", entries.length, "workouts, default mode", store.defaultMode,
                     "autoStart", store.settings.autoStartOptIn)
@@ -139,6 +139,16 @@ QtObject {
         TrainingProgramService.syncCalendar(entries, true, store.settings.autoStartOptIn)
     }
 
+    // The model can be the previous watch's when the connect is seen (review before 0.2.69: a
+    // Peak plugged in after a Kailash got no plan). When the device info changes, a connected
+    // watch not yet synced is tried again; watchConnected() itself skips one already synced, a
+    // Kailash, and an empty plan.
+    property Connections deviceWatch: Connections {
+        target: DeviceService
+        function onDeviceInfoChanged() {
+            if (DeviceService.deviceInfoOk && !store.pending) store.watchConnected()
+        }
+    }
     property Connections modesWatch: Connections {
         target: CustomModesService
         function onModesChanged() { store.runPendingSync() }

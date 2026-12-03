@@ -100,7 +100,9 @@ export async function readAmbitSettings(report: (s: ReadSettingsState) => void):
       const info = await getDeviceInfo();
       isKailash = info.model === 'Hoopoe';
       isVertical = info.model === 'Kaka';
-      isTraverseAlpha = info.model === 'Loon';
+      // Its name too: with an empty model it must not fall to the Ambit3 table, whose entry
+      // numbers would be read and written (review before 0.2.69).
+      isTraverseAlpha = info.model === 'Loon' || (info.name || '').startsWith('Suunto Traverse Alpha');
       deviceName = info.name || undefined;
       model = info.model || undefined;
     } catch { /* non-fatal - assume Ambit3 */ }

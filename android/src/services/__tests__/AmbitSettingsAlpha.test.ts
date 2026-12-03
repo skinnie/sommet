@@ -53,6 +53,12 @@ test('an Alpha reads with its own table and writes with its own templates', asyn
   expect(WRITE_TEMPLATES.traverse_alpha.general).toContain(0x02);   // Audio.Mode, its own number
 });
 
+test('an Alpha with an empty model is still the Alpha, by its name (review before 0.2.69)', async () => {
+  const { done, fields } = await readAs('', 'Suunto Traverse Alpha');
+  expect(fields).toBe(TRAVERSE_ALPHA_SETTINGS_FIELDS);
+  expect(done.writeDevice).toBe('traverse_alpha');
+});
+
 test('a Vertical reads and writes with its own table and templates', async () => {
   const { done, fields } = await readAs('Kaka', 'Suunto Ambit3 Vertical');
   expect(fields).toBe(VERTICAL_SETTINGS_FIELDS);

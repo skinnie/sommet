@@ -659,11 +659,9 @@ def _pairing_fix_run(address, serial, over_ble):
         return {"ok": False, "error": "the watch was no longer linked by Bluetooth"}
     if not over_ble and use_ble():
         return {"ok": False, "error": "the watch was no longer on the cable"}
-    try:
-        _code, out, _err = run_tool("ble_bond_fix.py", ["--json", "--address", address, "--write"],
-                                    timeout=240, serial=None if over_ble else serial)
-    except subprocess.TimeoutExpired:   # run_tool returns timeouts now; kept for safety
-        return {"ok": False, "error": "the watch did not answer in 4 minutes"}
+    _code, out, _err = run_tool("ble_bond_fix.py", ["--json", "--address", address, "--write"],
+                                timeout=240, serial=None if over_ble else serial,
+                                timeout_msg="the watch did not answer in 4 minutes")
     return Handler._parse_last_json_line(None, out) or {"ok": False, "error": "no answer"}
 
 
@@ -1253,7 +1251,8 @@ BLUEZ_TOOLS = frozenset({"bryton_ble.py", "hrv_strap.py", "smart_sensor.py", "wa
                          "wahoo_pages.py", "wahoo_profile.py", "wahoo_settings.py"})
 
 
-def run_tool(script, args, timeout=180, stdin=None, product_id=None, serial=None):
+def run_tool(script, args, timeout=180, stdin=None, product_id=None, serial=None,
+             timeout_msg=None):
     """Runs one of tools/*.py exactly as a person at a terminal would. Returns
     (returncode, stdout, stderr); never raises for a nonzero exit, the caller decides what
     that means for the specific tool. Serialized across all callers via WATCH_LOCK - see its
@@ -1345,9 +1344,15 @@ def run_tool(script, args, timeout=180, stdin=None, product_id=None, serial=None
             # without a reply and the app said "Sommet's watch helper isn't running - close
             # Sommet and open it again" while the helper was fine (an Ambit 3 Sport's first
             # move download ran past 180 s). Exit code 124, like timeout(1).
-            minutes = max(1, round(timeout / 60))
-            msg = (f"The watch took more than {minutes} minute{'s' if minutes != 1 else ''} "
-                   "to answer. Keep it plugged in on its time screen and try again.")
+            # `timeout_msg`: the caller's own sentence (the moves read names the watch and the
+            # cable). Otherwise a plain one that fits any device, with the real limit.
+            if timeout_msg:
+                msg = timeout_msg
+            elif timeout < 90:
+                msg = f"No answer within {timeout:g} seconds. Check the device is connected and try again."
+            else:
+                msg = (f"No answer within {round(timeout / 60)} minutes. Check the device is "
+                       "connected and try again.")
             return 124, json.dumps({"ok": False, "error": msg, "timed_out": True}), msg
         return proc.returncode, proc.stdout, proc.stderr
     finally:
@@ -2416,7 +2421,10 @@ class Handler(BaseHTTPRequestHandler):
             # 5,526,464 bytes - about 163 s of reading before any move is decoded. A well-used
             # watch's first download ran out of time. The app sets no time limit of its own here.
             code, out, err = run_tool("exercise_log.py", tool_args, timeout=900,
-                                      product_id=device_pid, serial=device_serial)
+                                      product_id=device_pid, serial=device_serial,
+                                      timeout_msg="The watch took more than 15 minutes to "
+                                                  "answer. Keep it plugged in on its time "
+                                                  "screen and try again.")
             read_ms = int((time.monotonic() - _t_read) * 1000)
             if code != 0:
                 reply = {"ok": False, "raw_output": out, "stderr": err}

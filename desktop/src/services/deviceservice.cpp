@@ -760,7 +760,14 @@ void DeviceService::pollBleStatus()
         }
         if (!m_bleSubscribed && m_bleAttemptSeconds >= kBleSearchTimeoutS) {
             m_bleAttempting = false;
-            if (!drop.isEmpty())
+            // BlueZ still lists the last watch as connected (the daemon's bluez_stuck): it can't
+            // be dialed until BlueZ lets it go, and choosing "Pair with app" again changes
+            // nothing (review before 0.2.69). Never "turn Bluetooth off" (watch-link rule).
+            if (!obj.value(QStringLiteral("bluez_stuck")).toString().isEmpty())
+                m_bleError = tr("The computer's Bluetooth still holds the watch's last link, so "
+                                "Sommet can't link it yet. It links by itself once that is "
+                                "released; other watches can link meanwhile.");
+            else if (!drop.isEmpty())
                 // Windows names the reason ("why"); Linux gives only the device.
                 m_bleError = tr("The watch was found, but the link dropped%1. Choose “Pair with "
                                 "app” or “Sync now” on the watch and try again.")

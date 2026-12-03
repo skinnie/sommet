@@ -51,6 +51,33 @@ def test_browser_gets_the_system_environment():
         assert os.environ.get("LD_LIBRARY_PATH") == saved.get("LD_LIBRARY_PATH")
 
 
+def test_xdg_open_gets_the_system_environment_and_os_environ_is_untouched():
+    # Review before 0.2.69: on Linux xdg-open is started with its own env, so the tool's
+    # os.environ (read by its server threads) is never swapped.
+    calls = []
+
+    class Popen:
+        def __init__(self, argv, env=None, **_kw):
+            calls.append((argv, env))
+    import shutil
+    saved_env, saved_popen = dict(os.environ), subprocess.Popen
+    real_which = shutil.which
+    os.environ.pop("BROWSER", None)
+    os.environ.update({"LD_LIBRARY_PATH": "/tmp/_MEI9", "PYTHONHOME": "/tmp/_MEI9"})
+    subprocess.Popen = Popen
+    shutil.which = lambda name: "/usr/bin/xdg-open" if name == "xdg-open" else real_which(name)
+    try:
+        assert system_env.open_browser("http://127.0.0.1:8765/")
+        assert os.environ["LD_LIBRARY_PATH"] == "/tmp/_MEI9"
+    finally:
+        subprocess.Popen, shutil.which = saved_popen, real_which
+        os.environ.clear()
+        os.environ.update(saved_env)
+    if sys.platform.startswith("linux"):
+        assert calls and calls[0][0] == ["/usr/bin/xdg-open", "http://127.0.0.1:8765/"]
+        assert "LD_LIBRARY_PATH" not in calls[0][1] and "PYTHONHOME" not in calls[0][1]
+
+
 def test_no_tool_calls_webbrowser_directly():
     direct = []
     for f in TOOLS.glob("*.py"):

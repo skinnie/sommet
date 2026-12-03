@@ -8,6 +8,7 @@ import { entryLabel, installRecord, isManaged, planDiff, rebuildAppsRegion, stal
 import { ANY_MODE_ACTIVITY, freeRuleId, restampRuleIds, ruleIdOf, withRuleId } from './WorkoutRuleIds';
 import { backupApps } from './AppsBackup';
 import { loadInstalled, saveInstalled } from './CalendarRecord';
+import { t } from '../i18n';
 
 // Orchestration for the Calendar feature (native I/O) - the Android counterpart to
 // tools/training_calendar.py's sync(), reusing the same read/write/verify shape as
@@ -114,7 +115,7 @@ export async function syncCalendar(
     let model = '';
     try { model = (await getDeviceInfo()).model ?? ''; } catch { /* unknown: the checks below decide */ }
     if (model === 'Hoopoe') {
-      onState({ phase: 'error', error: 'The Kailash has no training plans, so nothing was sent to it.' });
+      onState({ phase: 'error', error: t.workoutCalendarKailashNoPlans });
       return null;
     }
     const apps = await resolveRegion('Apps');

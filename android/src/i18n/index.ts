@@ -926,6 +926,7 @@ const fr = {
   workoutCalendarSyncing: 'Synchronisation…',
   workoutCalendarSyncedMsg: 'Montre synchronisée.',
   workoutCalendarPickModeFirst: 'Choisissez un mode sportif.',
+  workoutCalendarKailashNoPlans: 'La Kailash n’a pas de plans d’entraînement : rien ne lui a été envoyé.',
   // ── Gear tracker (v3) ──
   gearButton: 'Matériel',
   gearScreenTitle: 'Matériel',
@@ -1867,6 +1868,7 @@ const en: typeof fr = {
   workoutCalendarSyncing: 'Syncing...',
   workoutCalendarSyncedMsg: 'Watch synced.',
   workoutCalendarPickModeFirst: 'Pick a sport mode.',
+  workoutCalendarKailashNoPlans: 'The Kailash has no training plans, so nothing was sent to it.',
   // ── Gear tracker (v3) ──
   gearButton: 'Gear',
   gearScreenTitle: 'Gear',

@@ -40,9 +40,13 @@ class ToolTimeout(unittest.TestCase):
     def test_run_tool_returns_a_plain_sentence(self):
         code, out, err = server.run_tool("exercise_log.py", ["--known-count", "0"], timeout=180)
         self.assertEqual(code, 124)
-        self.assertEqual(err, "The watch took more than 3 minutes to answer. "
-                              "Keep it plugged in on its time screen and try again.")
+        self.assertEqual(err, "No answer within 3 minutes. Check the device is connected and "
+                              "try again.")
         self.assertEqual(json.loads(out), {"ok": False, "error": err, "timed_out": True})
+        # Under 90 s in seconds (a 15 s Magene read is not "more than 1 minute"), and a
+        # caller's own sentence wins.
+        self.assertIn("within 15 seconds", server.run_tool("magene_pages.py", [], timeout=15)[2])
+        self.assertEqual(server.run_tool("x.py", [], timeout=5, timeout_msg="Mine.")[2], "Mine.")
 
     def test_activities_answers_instead_of_dropping_the_request(self):
         sent = []
