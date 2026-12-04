@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QJsonObject>
 #include <QNetworkAccessManager>
 #include <QObject>
@@ -384,6 +385,15 @@ private:
     bool m_autoSyncedThisConnection = false;
     bool m_loading = false;
     bool m_backendReachable = false;
+    // The helper takes seconds to start (a onefile build unpacks first; the P5Q is slow), and
+    // the first /api/health is sent before it listens. Until it has answered once, a refused
+    // probe inside kBackendStartGraceMs is "still starting": Home keeps "Checking..." and
+    // nothing is logged. Every log users sent for GitHub #27 began with a false
+    // "Backend not running" from this (2026-12-04). Once it has answered, a lost helper is
+    // reported at once, as before.
+    bool m_backendEverReachable = false;
+    QElapsedTimer m_sinceStart;
+    static constexpr qint64 kBackendStartGraceMs = 30000;
     QString m_lastError;
 
     bool m_deviceInfoOk = false;

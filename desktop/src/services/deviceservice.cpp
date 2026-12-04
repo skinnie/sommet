@@ -18,6 +18,7 @@ static const QString kBackendBase = QStringLiteral("http://127.0.0.1:8766");
 
 DeviceService::DeviceService(QObject *parent) : QObject(parent)
 {
+    m_sinceStart.start();
     // Restore the persisted "Ephemeris GPS only" choice on launch.
     m_ephemerisGpsOnly = QSettings().value(QStringLiteral("ephemeris/gpsOnly"), false).toBool();
     // Always on since 2026-11-21 (André: "let's make bluetooth always available, if it doesn't
@@ -130,7 +131,10 @@ void DeviceService::setLastError(const QString &friendlyMessage, const QString &
     // ("Error transferring http://127.0.0.1:8766/api/... - server replied: Bad Gateway")
     // directly in the UI - technically accurate, not actually useful to look at. The real
     // detail isn't thrown away, just moved to a real log file instead of the user's face.
-    if (!technicalDetail.isEmpty())
+    // Logged once per stretch of the same error, not on every poll: with the helper or the
+    // watch missing, the 1-5 s polls wrote the same line again and again (GitHub #27's log:
+    // 33 "Watch not connected" lines in 4 minutes; a dead helper, one a second; 2026-12-04).
+    if (!technicalDetail.isEmpty() && friendlyMessage != m_lastError)
         logToFile(friendlyMessage + QStringLiteral(" | ") + technicalDetail);
     m_lastError = friendlyMessage;
     emit lastErrorChanged();
@@ -204,6 +208,13 @@ void DeviceService::refresh()
         if (m_backendReachable != reachable) {
             m_backendReachable = reachable;
             emit backendReachableChanged();
+        }
+        if (reachable)
+            m_backendEverReachable = true;
+        if (!reachable && !m_backendEverReachable
+                && m_sinceStart.elapsed() < kBackendStartGraceMs) {
+            m_pollTimer.start(kPollIntervalMs);    // still starting: stay on "Checking..."
+            return;
         }
         if (!reachable) {
             setLoading(false);
