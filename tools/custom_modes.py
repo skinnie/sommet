@@ -764,6 +764,14 @@ def system_tail_length(display_templates):
 # other Type in this format is one of the watch's own built-in views - compass, navigation,
 # graph, map, lap - which every mode carries and no editor shows.
 USER_DISPLAY_TYPE = 10
+# Type 33 is a user screen too: the Traverse/Alpha factory Hiking carries one (Suunto Link 4.1.15
+# shows "Hiking, 2 screens" and edits it, 2026-12-13, tools/test_user_screen_type33.py). New
+# screens are still written as Type 10, as Suunto Link writes them.
+USER_DISPLAY_TYPES = (USER_DISPLAY_TYPE, 33)
+
+
+def is_user_display(display):
+    return display.get("Type") in USER_DISPLAY_TYPES
 
 
 def user_display_count(displays):
@@ -782,7 +790,7 @@ def user_display_count(displays):
     the desktop app on 2026-08-12: the demo watch's Cycling showed "11 display(s)" where
     SuuntoLink shows 5, because its display list ends in a tail neither pattern matched.
     Asking the format instead of pattern-matching it cannot fail that way."""
-    return sum(1 for d in displays if d.get("Type") == USER_DISPLAY_TYPE)
+    return sum(1 for d in displays if is_user_display(d))
 
 
 # Real, 2026-08-10 (André, item 11: "on ambit 3, open water swim, screen 1 I see 1 0x0047,
@@ -869,7 +877,7 @@ def _displays_to_json(displays):
     for i, disp in enumerate(displays):
         # The display's own Type, not a guess from its template name - see
         # user_display_count() for why that changed and what it fixes.
-        is_built_in = disp.get("Type") != USER_DISPLAY_TYPE
+        is_built_in = not is_user_display(disp)
         out.append({
             "index": i,
             "screenNumber": None if is_built_in else i + 1,

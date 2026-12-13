@@ -137,7 +137,7 @@ def display_type_of(display):
 
 def user_displays(mode):
     """(index, display) for the displays the owner may edit, in order."""
-    return [(i, d) for i, d in enumerate(mode["Displays"]) if d.get("Type") == USER_DISPLAY_TYPE]
+    return [(i, d) for i, d in enumerate(mode["Displays"]) if d.get("Type") in (USER_DISPLAY_TYPE, 33)]  # see custom_modes.USER_DISPLAY_TYPES
 
 
 def find_mode(decoded, name):

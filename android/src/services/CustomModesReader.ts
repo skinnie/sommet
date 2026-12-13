@@ -426,13 +426,16 @@ function decodeDisplay(bytes: Uint8Array, offset: number, length: number): Displ
 // (one without the guidance display, for example) had all its built-in views counted as
 // screens, and showed "8/8" where the watch has 5.
 export const USER_DISPLAY_TYPE = 10;
+// Type 33 is a user screen too: the Traverse/Alpha factory Hiking carries one (Suunto Link shows
+// "Hiking, 2 screens", 2026-12-13). Same rule as custom_modes.py USER_DISPLAY_TYPES.
+export const USER_DISPLAY_TYPES: readonly number[] = [USER_DISPLAY_TYPE, 33];
 
 /** Mutates each display in place with its screenNumber (1-based, null for a built-in view)
  * and isBuiltIn flag - same as custom_modes.py's _displays_to_json(). The array's own order
  * (the index the writers address) never changes. */
 function numberDisplays(displays: Display[]): void {
   displays.forEach((d, i) => {
-    d.isBuiltIn = d.type !== USER_DISPLAY_TYPE;
+    d.isBuiltIn = !USER_DISPLAY_TYPES.includes(d.type);
     d.screenNumber = d.isBuiltIn ? null : i + 1;
   });
 }

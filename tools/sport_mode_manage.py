@@ -653,7 +653,7 @@ def describe(decoded, rows, variant=DEFAULT_VARIANT):
         else:
             blocking = users_of(decoded, s["Exercises"][0])
             screens = sum(1 for d in decoded["exercise_modes"][s["Exercises"][0]]["Displays"]
-                          if d["Type"] == 10)
+                          if d["Type"] in (10, 33))  # custom_modes.USER_DISPLAY_TYPES
             note = f"  (used by {', '.join(blocking)})" if blocking else ""
             lines.append(f"  {s['Name']}  [{activity}], "
                          f"{screens} screen{'s' if screens != 1 else ''}{note}")
