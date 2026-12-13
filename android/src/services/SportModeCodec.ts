@@ -352,6 +352,41 @@ const NEW_MODE_DISPLAYS: Display[] = [
   { Template: 295, Type: 15, Fields: [{ Index: 0, Type: 162, Shortcuts: [] }, { Index: 1, Type: 161, Shortcuts: [] }, { Index: 2, Type: 160, Shortcuts: [] }] },
 ];
 
+// The Traverse family's new mode: the same Type 10 screen, then the watch's own 15 built-in
+// views (the Peak has 7). Each model its own entry, from its own capture (identical lists):
+// Traverse (Jabiru) from assets/pcap/traversesportsmodes; Traverse Alpha (Loon) from André's
+// Alpha, SuuntoLink 4.1.15, 2026-12-13. Mirrors sport_mode_manage.NEW_MODE_DISPLAYS_BY_VARIANT.
+const TRAVERSE_FAMILY_NEW_MODE_DISPLAYS: Display[] = [
+  { Template: 260, Type: 10, Fields: [{ Index: 0, Type: 10, Shortcuts: [] }, { Index: 1, Type: 11, Shortcuts: [] }, { Index: 2, Type: 0, Shortcuts: [5] }] },
+  { Template: 260, Type: 46, Fields: [{ Index: 1, Type: 222, Shortcuts: [] }, { Index: 2, Type: 218, Shortcuts: [] }, { Index: 3, Type: 221, Shortcuts: [] }] },
+  { Template: 260, Type: 47, Fields: [{ Index: 1, Type: 219, Shortcuts: [] }, { Index: 2, Type: 220, Shortcuts: [] }, { Index: 3, Type: 221, Shortcuts: [] }] },
+  { Template: 336, Type: 7, Fields: [] },
+  { Template: 273, Type: 4, Fields: [{ Index: 0, Type: 8, Shortcuts: [] }, { Index: 1, Type: 8, Shortcuts: [] }, { Index: 2, Type: 0, Shortcuts: [16,  1,  65534] }] },
+  { Template: 291, Type: 5, Fields: [{ Index: 0, Type: 8, Shortcuts: [] }, { Index: 1, Type: 40, Shortcuts: [] }, { Index: 2, Type: 0, Shortcuts: [16,  1,  65534] }] },
+  { Template: 273, Type: 34, Fields: [{ Index: 0, Type: 8, Shortcuts: [] }, { Index: 1, Type: 16, Shortcuts: [] }, { Index: 2, Type: 0, Shortcuts: [8,  1,  65534] }] },
+  { Template: 305, Type: 19, Fields: [{ Index: 0, Type: 189, Shortcuts: [] }, { Index: 1, Type: 1, Shortcuts: [] }, { Index: 2, Type: 0, Shortcuts: [132,  2,  6,  133,  167,  68,  27,  156] }] },
+  { Template: 260, Type: 32, Fields: [{ Index: 0, Type: 184, Shortcuts: [] }, { Index: 1, Type: 7, Shortcuts: [] }, { Index: 2, Type: 0, Shortcuts: [13,  132,  18] }] },
+  { Template: 257, Type: 18, Fields: [{ Index: 1, Type: 184, Shortcuts: [] }, { Index: 2, Type: 14, Shortcuts: [] }, { Index: 3, Type: 7, Shortcuts: [] }] },
+  { Template: 260, Type: 31, Fields: [{ Index: 1, Type: 183, Shortcuts: [] }, { Index: 2, Type: 6, Shortcuts: [] }, { Index: 3, Type: 0, Shortcuts: [13,  132,  134] }] },
+  { Template: 257, Type: 17, Fields: [{ Index: 1, Type: 183, Shortcuts: [] }, { Index: 2, Type: 15, Shortcuts: [] }, { Index: 3, Type: 6, Shortcuts: [] }] },
+  { Template: 290, Type: 6, Fields: [{ Index: 0, Type: 24, Shortcuts: [] }, { Index: 1, Type: 25, Shortcuts: [] }, { Index: 2, Type: 0, Shortcuts: [50,  26,  16] }] },
+  { Template: 257, Type: 65, Fields: [{ Index: 1, Type: 195, Shortcuts: [] }, { Index: 2, Type: 196, Shortcuts: [] }, { Index: 3, Type: 197, Shortcuts: [] }] },
+  { Template: 307, Type: 39, Fields: [{ Index: 1, Type: 214, Shortcuts: [] }, { Index: 2, Type: 215, Shortcuts: [] }, { Index: 3, Type: 132, Shortcuts: [] }] },
+  { Template: 308, Type: 45, Fields: [{ Index: 1, Type: 214, Shortcuts: [] }, { Index: 2, Type: 216, Shortcuts: [] }, { Index: 3, Type: 217, Shortcuts: [] }] },
+];
+const NEW_MODE_DISPLAYS_BY_VARIANT: Record<string, Display[]> = {
+  Jabiru: TRAVERSE_FAMILY_NEW_MODE_DISPLAYS,
+  Loon: TRAVERSE_FAMILY_NEW_MODE_DISPLAYS,
+};
+// HR limits a new mode is born with: Peak capture 0/0; Traverse and Alpha captures 170/120.
+const NEW_MODE_HR_LIMITS_BY_VARIANT: Record<string, [number, number]> = {
+  Jabiru: [170, 120],
+  Loon: [170, 120],
+};
+export function newModeDisplays(variant: string): Display[] {
+  return NEW_MODE_DISPLAYS_BY_VARIANT[variant] ?? NEW_MODE_DISPLAYS;
+}
+
 // ─── catalogue lookups ─────────────────────────────────────────────────────────────────
 export interface Limits {
   maxSportModes: number; maxMultisportModes: number; supportsMultisportModes: boolean;
@@ -428,14 +463,15 @@ function newExerciseMode(name: string, activityId: number, variant: string, mode
     Settings: {
       Name: name, ActivityID: activityId, UseHw: useHwFor(d, accelerometer), AltiBaroMode: d.altiBaroProfile,
       GpsPowerMode: d.gpsInterval, RecordingInterval: d.recordingInterval, Autolap: 0,
-      HrHigh: 0, HrLow: 0, HrLimitsUse: 0, AutoStart: 0, AutoPause: 0, AutoScrolling: 0,
+      HrHigh: (NEW_MODE_HR_LIMITS_BY_VARIANT[variant] ?? [0, 0])[0],
+      HrLow: (NEW_MODE_HR_LIMITS_BY_VARIANT[variant] ?? [0, 0])[1], HrLimitsUse: 0, AutoStart: 0, AutoPause: 0, AutoScrolling: 0,
       IntTimerFlags: 0, IntTimerCount: 99, CustomModeID: modeId, IntervalSlots: clone(NEW_MODE_INTERVAL_SLOTS),
     },
   };
 }
 
 // ─── operations (1:1 with sport_mode_manage.py) ─────────────────────────────────────────
-export interface CreateOpts { variant?: string; accelerometer?: boolean; now?: number; linkNow?: number }
+export interface CreateOpts { variant?: string; accelerometer?: boolean; now?: number; linkNow?: number; commitGap?: number }
 
 /** Add a single sport mode. Returns the THREE region states SuuntoLink writes in order:
  * 1) mode appended, no displays, AppMeta{now,0}; 2) same mode + default displays,
@@ -459,8 +495,8 @@ export function createSportMode(decoded: DecodedRegion, name: string, activityId
 
   const commit = clone(touch);
   const fresh = commit.exercise_modes[commit.exercise_modes.length - 1];
-  fresh.Displays = clone(NEW_MODE_DISPLAYS);
-  fresh.AppMeta = { Timestamp1: now, Timestamp2: now + STAMP_GAP_SECONDS };
+  fresh.Displays = clone(newModeDisplays(variant));
+  fresh.AppMeta = { Timestamp1: now, Timestamp2: now + (opts.commitGap ?? STAMP_GAP_SECONDS) };
 
   const link = clone(commit);
   link.sport_modes.push({

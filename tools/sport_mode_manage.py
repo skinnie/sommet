@@ -159,6 +159,118 @@ NEW_MODE_DISPLAYS = [
         {"Index": 2, "IndexName": "FT_TIME_SEC", "Type": 160, "Shortcuts": []}]},
 ]
 
+# The Traverse family's new mode: the same Type 10 screen as the Peak's, then the watch's own
+# 15 built-in views (hunting/fishing, compass, mils compass, navigation, graphs, map ...),
+# where the Peak has 7. Not activity-dependent here either: every Traverse and Alpha mode seen
+# ends in this same tail (Hiking, Hunting, Aerobics, Unspecified sport, Transition).
+TRAVERSE_FAMILY_NEW_MODE_DISPLAYS = [
+    {"Template": 260, "TemplateName": "PID_RUNNER_GPS_TEMPLATE_4", "Type": 10, "Fields": [
+        {"Index": 0, "IndexName": "FT_SHORTCUT", "Type": 10, "Shortcuts": []},
+        {"Index": 1, "IndexName": "FT_TIME", "Type": 11, "Shortcuts": []},
+        {"Index": 2, "IndexName": "FT_TIME_SEC", "Type": 0, "Shortcuts": [5]},
+    ]},
+    {"Template": 260, "TemplateName": "PID_RUNNER_GPS_TEMPLATE_4", "Type": 46, "Fields": [
+        {"Index": 1, "IndexName": "FT_TIME", "Type": 222, "Shortcuts": []},
+        {"Index": 2, "IndexName": "FT_TIME_SEC", "Type": 218, "Shortcuts": []},
+        {"Index": 3, "IndexName": "FT_DATE", "Type": 221, "Shortcuts": []},
+    ]},
+    {"Template": 260, "TemplateName": "PID_RUNNER_GPS_TEMPLATE_4", "Type": 47, "Fields": [
+        {"Index": 1, "IndexName": "FT_TIME", "Type": 219, "Shortcuts": []},
+        {"Index": 2, "IndexName": "FT_TIME_SEC", "Type": 220, "Shortcuts": []},
+        {"Index": 3, "IndexName": "FT_DATE", "Type": 221, "Shortcuts": []},
+    ]},
+    {"Template": 336, "TemplateName": "PID_RUNNER_GPS_TEMPLATE_50_MAP_DRAW", "Type": 7, "Fields": [
+    ]},
+    {"Template": 273, "TemplateName": "PID_RUNNER_GPS_TEMPLATE_11_COMPASS_NAVIGATE",
+     "Type": 4, "Fields": [
+        {"Index": 0, "IndexName": "FT_SHORTCUT", "Type": 8, "Shortcuts": []},
+        {"Index": 1, "IndexName": "FT_TIME", "Type": 8, "Shortcuts": []},
+        {"Index": 2, "IndexName": "FT_TIME_SEC", "Type": 0, "Shortcuts": [16, 1, 65534]},
+    ]},
+    {"Template": 291, "TemplateName": "PID_RUNNER_GPS_TEMPLATE_11_MILS_COMPASS_NAVIGATE",
+     "Type": 5, "Fields": [
+        {"Index": 0, "IndexName": "FT_SHORTCUT", "Type": 8, "Shortcuts": []},
+        {"Index": 1, "IndexName": "FT_TIME", "Type": 40, "Shortcuts": []},
+        {"Index": 2, "IndexName": "FT_TIME_SEC", "Type": 0, "Shortcuts": [16, 1, 65534]},
+    ]},
+    {"Template": 273, "TemplateName": "PID_RUNNER_GPS_TEMPLATE_11_COMPASS_NAVIGATE",
+     "Type": 34, "Fields": [
+        {"Index": 0, "IndexName": "FT_SHORTCUT", "Type": 8, "Shortcuts": []},
+        {"Index": 1, "IndexName": "FT_TIME", "Type": 16, "Shortcuts": []},
+        {"Index": 2, "IndexName": "FT_TIME_SEC", "Type": 0, "Shortcuts": [8, 1, 65534]},
+    ]},
+    {"Template": 305, "TemplateName": "0x0131", "Type": 19, "Fields": [
+        {"Index": 0, "IndexName": "FT_SHORTCUT", "Type": 189, "Shortcuts": []},
+        {"Index": 1, "IndexName": "FT_TIME", "Type": 1, "Shortcuts": []},
+        {"Index": 2, "IndexName": "FT_TIME_SEC", "Type": 0,
+         "Shortcuts": [132, 2, 6, 133, 167, 68, 27, 156]},
+    ]},
+    {"Template": 260, "TemplateName": "PID_RUNNER_GPS_TEMPLATE_4", "Type": 32, "Fields": [
+        {"Index": 0, "IndexName": "FT_SHORTCUT", "Type": 184, "Shortcuts": []},
+        {"Index": 1, "IndexName": "FT_TIME", "Type": 7, "Shortcuts": []},
+        {"Index": 2, "IndexName": "FT_TIME_SEC", "Type": 0, "Shortcuts": [13, 132, 18]},
+    ]},
+    {"Template": 257, "TemplateName": "PID_RUNNER_GPS_TEMPLATE_1G_GRAPH", "Type": 18, "Fields": [
+        {"Index": 1, "IndexName": "FT_TIME", "Type": 184, "Shortcuts": []},
+        {"Index": 2, "IndexName": "FT_TIME_SEC", "Type": 14, "Shortcuts": []},
+        {"Index": 3, "IndexName": "FT_DATE", "Type": 7, "Shortcuts": []},
+    ]},
+    {"Template": 260, "TemplateName": "PID_RUNNER_GPS_TEMPLATE_4", "Type": 31, "Fields": [
+        {"Index": 1, "IndexName": "FT_TIME", "Type": 183, "Shortcuts": []},
+        {"Index": 2, "IndexName": "FT_TIME_SEC", "Type": 6, "Shortcuts": []},
+        {"Index": 3, "IndexName": "FT_DATE", "Type": 0, "Shortcuts": [13, 132, 134]},
+    ]},
+    {"Template": 257, "TemplateName": "PID_RUNNER_GPS_TEMPLATE_1G_GRAPH", "Type": 17, "Fields": [
+        {"Index": 1, "IndexName": "FT_TIME", "Type": 183, "Shortcuts": []},
+        {"Index": 2, "IndexName": "FT_TIME_SEC", "Type": 15, "Shortcuts": []},
+        {"Index": 3, "IndexName": "FT_DATE", "Type": 6, "Shortcuts": []},
+    ]},
+    {"Template": 290, "TemplateName": "PID_RUNNER_GPS_TEMPLATE_22_NAVIGATION",
+     "Type": 6, "Fields": [
+        {"Index": 0, "IndexName": "FT_SHORTCUT", "Type": 24, "Shortcuts": []},
+        {"Index": 1, "IndexName": "FT_TIME", "Type": 25, "Shortcuts": []},
+        {"Index": 2, "IndexName": "FT_TIME_SEC", "Type": 0, "Shortcuts": [50, 26, 16]},
+    ]},
+    {"Template": 257, "TemplateName": "PID_RUNNER_GPS_TEMPLATE_1G_GRAPH", "Type": 65, "Fields": [
+        {"Index": 1, "IndexName": "FT_TIME", "Type": 195, "Shortcuts": []},
+        {"Index": 2, "IndexName": "FT_TIME_SEC", "Type": 196, "Shortcuts": []},
+        {"Index": 3, "IndexName": "FT_DATE", "Type": 197, "Shortcuts": []},
+    ]},
+    {"Template": 307, "TemplateName": "0x0133", "Type": 39, "Fields": [
+        {"Index": 1, "IndexName": "FT_TIME", "Type": 214, "Shortcuts": []},
+        {"Index": 2, "IndexName": "FT_TIME_SEC", "Type": 215, "Shortcuts": []},
+        {"Index": 3, "IndexName": "FT_DATE", "Type": 132, "Shortcuts": []},
+    ]},
+    {"Template": 308, "TemplateName": "0x0134", "Type": 45, "Fields": [
+        {"Index": 1, "IndexName": "FT_TIME", "Type": 214, "Shortcuts": []},
+        {"Index": 2, "IndexName": "FT_TIME_SEC", "Type": 216, "Shortcuts": []},
+        {"Index": 3, "IndexName": "FT_DATE", "Type": 217, "Shortcuts": []},
+    ]},
+]
+
+# Each model its own entry, from its own capture (the two lists happen to be identical):
+# - Traverse (Jabiru): assets/pcap/traversesportsmodes, the mode it creates (activity 31).
+# - Traverse Alpha (Loon): André's Alpha, SuuntoLink 4.1.15, 2026-12-13
+#   (assets/pcap/alpha-suuntolink-20261213/alpha-sportmode-add.pcap, Unspecified sport).
+# Any other variant keeps NEW_MODE_DISPLAYS (the Peak's own capture).
+NEW_MODE_DISPLAYS_BY_VARIANT = {
+    "Jabiru": TRAVERSE_FAMILY_NEW_MODE_DISPLAYS,
+    "Loon": TRAVERSE_FAMILY_NEW_MODE_DISPLAYS,
+}
+
+# HR limits a new mode is born with. The Peak's capture has 0/0 on both created modes (see
+# new_exercise_mode); the Traverse's capture and the Alpha's (same sources as above) both
+# have SuuntoLink's defaultSettings() 170/120.
+NEW_MODE_HR_LIMITS_BY_VARIANT = {
+    "Jabiru": (170, 120),
+    "Loon": (170, 120),
+}
+
+
+def new_mode_displays(variant):
+    return NEW_MODE_DISPLAYS_BY_VARIANT.get(variant, NEW_MODE_DISPLAYS)
+
+
 # The gap SuuntoLink leaves between the two writes of a creation, in seconds. Measured at
 # 2 in both creations in the capture (1786499262 -> 1786499264, 1786499604 -> 1786499606),
 # matching custom_modes_edit.STAMP_GAP_SECONDS for ordinary saves.
@@ -301,11 +413,12 @@ def new_exercise_mode(rows, name, activity_id, variant, mode_id, accelerometer, 
             "GpsPowerMode": d["gpsInterval"],
             "RecordingInterval": d["recordingInterval"],
             "Autolap": 0,
-            # SuuntoLink writes zeroes here on any mode it rewrites in full, even though
+            # Peak: SuuntoLink writes zeroes here on any mode it rewrites in full, even though
             # its own defaultSettings() carries 120/170 - the same reset already noted on
             # Trekking in custom_modes_andre.md. Both created modes in the capture are 0/0.
-            "HrHigh": 0,
-            "HrLow": 0,
+            # Traverse and Alpha: 170/120 (NEW_MODE_HR_LIMITS_BY_VARIANT).
+            "HrHigh": NEW_MODE_HR_LIMITS_BY_VARIANT.get(variant, (0, 0))[0],
+            "HrLow": NEW_MODE_HR_LIMITS_BY_VARIANT.get(variant, (0, 0))[1],
             "HrLimitsUse": 0,
             "AutoStart": 0,
             "AutoPause": 0,
@@ -325,7 +438,7 @@ def new_exercise_mode(rows, name, activity_id, variant, mode_id, accelerometer, 
 
 
 def create_sport_mode(decoded, name, activity_id, rows=None, variant=DEFAULT_VARIANT,
-                      accelerometer=False, now=None, link_now=None):
+                      accelerometer=False, now=None, link_now=None, commit_gap=None):
     """Add a single sport mode. Returns the three region images SuuntoLink writes:
 
         1. the mode appended to EXERCISE_MODES, no displays, AppMeta {now, 0}
@@ -339,7 +452,8 @@ def create_sport_mode(decoded, name, activity_id, rows=None, variant=DEFAULT_VAR
     `link_now` is the third write's own stamp. It is elapsed work rather than a fixed
     offset - the capture measures 3 seconds after write 2 for Alpine skiing and 2 for
     Transition - so a caller writing for real should pass the clock reading it takes at
-    that moment. The default is the floor."""
+    that moment. The default is the floor. `commit_gap` is the same for write 2's
+    Timestamp2 (2 s in the Peak and Alpha captures, 1 s in the Traverse's)."""
     rows = rows or load_catalogue()[1]
     limits = variant_limits(rows, variant)
     used, _multi = counts(decoded)
@@ -367,8 +481,9 @@ def create_sport_mode(decoded, name, activity_id, rows=None, variant=DEFAULT_VAR
 
     commit = copy.deepcopy(touch)
     fresh = commit["exercise_modes"][-1]
-    fresh["Displays"] = copy.deepcopy(NEW_MODE_DISPLAYS)
-    fresh["AppMeta"] = {"Timestamp1": now, "Timestamp2": now + STAMP_GAP_SECONDS}
+    fresh["Displays"] = copy.deepcopy(new_mode_displays(variant))
+    fresh["AppMeta"] = {"Timestamp1": now, "Timestamp2": now + (
+        STAMP_GAP_SECONDS if commit_gap is None else int(commit_gap))}
 
     link = copy.deepcopy(commit)
     link["sport_modes"].append({
