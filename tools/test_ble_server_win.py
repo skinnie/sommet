@@ -229,6 +229,15 @@ def test_tcp_control_through_the_bridge():
         assert not port_file.exists() and not w.other_daemon(port_file)
 
 
+def test_hints_never_touch_the_pcs_bluetooth():
+    """André's rule (2026-11-25): the watch link must not affect the rest of the PC's
+    Bluetooth, so no hint may tell him to turn it off and on or replug the adapter."""
+    for hint in (w.HINT_ADAPTER_STUCK, w.HINT_PAIR_WINDOWS):
+        low = hint.lower()
+        assert "off and on" not in low and "on and off" not in low, hint
+        assert "plug it back" not in low and "unplug" not in low, hint
+
+
 if __name__ == "__main__":
     test_timers_repeat_until_false()
     test_chunks_in_order()
@@ -239,4 +248,5 @@ if __name__ == "__main__":
     test_reorder_gives_up_on_a_damaged_frame()
     test_is_watch()
     test_tcp_control_through_the_bridge()
+    test_hints_never_touch_the_pcs_bluetooth()
     print("ble_server_win: timers, chunk order, reordering, watch match, TCP control socket OK")

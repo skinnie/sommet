@@ -333,9 +333,10 @@ PAIR_LINK_GRACE_S = 3.0   # a link that stays down this long has ended the pairi
 HINT_PAIR_WINDOWS = ("Windows did not finish pairing. On the watch choose “Pair with app” again, "
                      "then type the code it shows in the Windows pop-up. No pop-up? Look in "
                      "the Windows notifications.")
-HINT_ADAPTER_STUCK = ("Windows sees the watch but its Bluetooth adapter refuses to connect. "
-                      "Unplug the Bluetooth adapter and plug it back in (or turn Bluetooth off "
-                      "and on in Windows), then choose “Sync now” on the watch (a Kailash "
+# No "turn Bluetooth off and on": André's rule, the watch link must not touch the rest of the
+# PC's Bluetooth (2026-11-25). Seen on the P5Q 2026-12-13 with the adapter unplugged.
+HINT_ADAPTER_STUCK = ("Windows sees the watch but can't connect to it. Check the Bluetooth "
+                      "adapter is plugged in, then choose “Sync now” on the watch (a Kailash "
                       "calls again by itself).")
 
 
@@ -653,6 +654,10 @@ class WinHost:
                 self.drop(f"could not connect ({res.status.name})", dev)
                 return
             self.fast_fails = 0
+            # The link is up, so a stuck-adapter hint from earlier dials no longer applies (it
+            # stayed in the status after the Alpha connected, 2026-12-13).
+            if self.state.pairing_hint == HINT_ADAPTER_STUCK:
+                self.state.pairing_hint = None
             self.loop.call_later(EMPTY_LINK_S, self._check_empty, dev)
             # A bonded watch may keep its subscription and never fire subscribed_clients_changed
             # (review before 0.2.69); Linux covers that with the watchdog clock. Same here: the

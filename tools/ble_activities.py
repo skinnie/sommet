@@ -138,28 +138,38 @@ def read_new_activities(link, known_count, mem_start=EXERCISE_LOG_BASE,
     return master, entries
 
 
+def log_region(link):
+    """(base, size) of the ExerciseLog the watch declares in its 0x0b21 memory map, as the
+    cable path does (exercise_log.py). The Peak keeps it at 0x27ac40, the Traverse family
+    elsewhere: over Bluetooth this used the Peak's address on every watch, and André's
+    Traverse Alpha refused the first read (0x0b17, error flags 0x01) on 2026-12-13. Falls back
+    to the Peak's values for a watch that declares no such region."""
+    from write_nav import read_memory_map                    # noqa: PLC0415
+    return read_memory_map(link).get("ExerciseLog", (EXERCISE_LOG_BASE, EXERCISE_LOG_SIZE))
+
+
 def read_activities(link, known_count=0, progress=None):
     """Returns (master, entries) - same shape `exercise_log.py main()`'s own watch-reading
     branch produces. `entries` is a list of (header, samples) tuples; pass each to
     `to_gpx()`/`to_fit()` for export, same as the USB CLI does."""
-    probe = read_flash(link, EXERCISE_LOG_BASE, 1024, label="ExerciseLog (header)",
-                       retries=CHUNK_RETRIES)
+    base, size = log_region(link)
+    probe = read_flash(link, base, 1024, label="ExerciseLog (header)", retries=CHUNK_RETRIES)
     try:
-        quick = read_new_activities(link, known_count, probe=probe, progress=progress)
+        quick = read_new_activities(link, known_count, mem_start=base, mem_size=size,
+                                    probe=probe, progress=progress)
     except (ValueError, IndexError, struct.error, RuntimeError):
         quick = None
     if quick is not None:
         return quick
     probe_master = parse_master_header(probe)
-    needed = probe_master["next_free_address"] - EXERCISE_LOG_BASE + 8192
-    needed = max(1024, min(EXERCISE_LOG_SIZE, needed))
-    data = read_flash(link, EXERCISE_LOG_BASE, needed, label="ExerciseLog", retries=CHUNK_RETRIES)
+    needed = probe_master["next_free_address"] - base + 8192
+    needed = max(1024, min(size, needed))
+    data = read_flash(link, base, needed, label="ExerciseLog", retries=CHUNK_RETRIES)
     try:
-        entries = list(walk_entries(data, skip_count=known_count))
+        entries = list(walk_entries(data, mem_start=base, mem_size=size, skip_count=known_count))
     except (IndexError, struct.error):
-        data = read_flash(link, EXERCISE_LOG_BASE, EXERCISE_LOG_SIZE, label="ExerciseLog",
-                          retries=CHUNK_RETRIES)
-        entries = list(walk_entries(data, skip_count=known_count))
+        data = read_flash(link, base, size, label="ExerciseLog", retries=CHUNK_RETRIES)
+        entries = list(walk_entries(data, mem_start=base, mem_size=size, skip_count=known_count))
     master = parse_master_header(data)
     return master, entries
 
