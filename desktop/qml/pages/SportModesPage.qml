@@ -1609,7 +1609,7 @@ PageFlickable {
 
     ThemedDialog {
         id: maxDisplaysNotice
-        title: qsTr("Max 8 screens")
+        title: qsTr("Max %1 screens").arg(root.maxDisplays)   // 4 on Traverse/Alpha, 8 on Ambit3
         standardButtons: Dialog.Ok
         anchors.centerIn: Overlay.overlay
         contentItem: Text {
