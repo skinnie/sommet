@@ -607,7 +607,9 @@ PageFlickable {
         }
 
         Repeater {
-            model: CustomModesService.modes
+            // By name, as SuuntoLink 4.1.15 lists them (seen on André's Vertical 2026-12-13);
+            // the watch's own region order put Openwater swim and Transition first.
+            model: CustomModesService.modes.slice().sort((a, b) => a.name.localeCompare(b.name))
             delegate: Card {
                 id: modeCard
                 width: listColumn.width

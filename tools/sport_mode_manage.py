@@ -641,23 +641,21 @@ def describe(decoded, rows, variant=DEFAULT_VARIANT):
     names = exercise_names(decoded)
     lines = [f"Sport modes {used}/{limits['maxSportModes']} used, "
              f"multisport {multi}/{limits['maxMultisportModes']} used"]
-    # Order is optional (2026-08-22 fix: real hardware, André's Sport/Run, neither has the
-    # tag on any real slot - see build_sport_mode_slot()'s own comment). Sort key falls back
-    # to a stable "keep decode order" when it's None rather than crashing on None-vs-None
-    # comparison; the display column falls back to "-" instead of printing "None."
+    # SuuntoLink 4.1.15 lists the modes by name (localeCompare) with no numbers: seen on
+    # André's Vertical 2026-12-13, where only one mode carries an Order tag at all, so
+    # numbering by Order printed "1." on one mode and "-." on the rest.
     for idx, s in sorted(enumerate(decoded["sport_modes"]),
-                          key=lambda pair: (pair[1]["Order"] is None, pair[1]["Order"] or 0, pair[0])):
-        order_label = f"{s['Order']:>2}" if s["Order"] is not None else " -"
+                          key=lambda pair: (pair[1]["Name"].casefold(), pair[0])):
         activity = activities.get(s["ActivityID"], {}).get("name", f"activity {s['ActivityID']}")
         if is_multisport(s):
             legs = " -> ".join(names[i] for i in s["Exercises"])
-            lines.append(f"  {order_label}. {s['Name']}  [{activity}]  {legs}")
+            lines.append(f"  {s['Name']}  [{activity}]  {legs}")
         else:
             blocking = users_of(decoded, s["Exercises"][0])
             screens = sum(1 for d in decoded["exercise_modes"][s["Exercises"][0]]["Displays"]
                           if d["Type"] == 10)
             note = f"  (used by {', '.join(blocking)})" if blocking else ""
-            lines.append(f"  {order_label}. {s['Name']}  [{activity}], "
+            lines.append(f"  {s['Name']}  [{activity}], "
                          f"{screens} screen{'s' if screens != 1 else ''}{note}")
     hidden = [n for i, n in enumerate(names)
               if not any(i in s["Exercises"] for s in decoded["sport_modes"])]
