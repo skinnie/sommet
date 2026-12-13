@@ -435,27 +435,38 @@ class Link:
         return bytes(body)
 
 
-def read_flash(link, address, size, label=""):
+def read_flash(link, address, size, label="", retries=0):
     """Reads a flash region through 0x0b17: [u32 address][u32 length] out, the same eight
     bytes then the data back, 1024 at a time as SuuntoLink does in `ambit3full`.
 
     This is the read path `HANDOFF.md` wanted for milestone 4 and never had. It is what
     makes a backup possible, and it is self-checking: the region carries its own CRC.
+
+    `retries`: how many times one piece is asked again after a lost, short or mismatched
+    reply (0x0b17 only reads, so asking again changes nothing on the watch). The Bluetooth
+    move download passes a few (#27: a full log is thousands of round trips, and one lost
+    reply used to end the whole read); the cable keeps 0 and fails at once.
     """
     import struct
 
     out = b""
     while len(out) < size:
         want = min(FLASH_CHUNK, size - len(out))
-        reply = link.command(CMD_FLASH_READ,
-                             struct.pack("<II", address + len(out), want), quiet=True)
-        if len(reply) < 8:
-            raise RuntimeError(f"0x0b17 at 0x{address + len(out):06x}: short reply")
-        got_address, got_size = struct.unpack("<II", reply[:8])
-        if (got_address, got_size) != (address + len(out), want):
-            raise RuntimeError(
-                f"0x0b17 asked 0x{address + len(out):06x}/{want}, "
-                f"got 0x{got_address:06x}/{got_size}")
+        for attempt in range(retries + 1):
+            try:
+                reply = link.command(CMD_FLASH_READ,
+                                     struct.pack("<II", address + len(out), want), quiet=True)
+                if len(reply) < 8:
+                    raise RuntimeError(f"0x0b17 at 0x{address + len(out):06x}: short reply")
+                got_address, got_size = struct.unpack("<II", reply[:8])
+                if (got_address, got_size) != (address + len(out), want):
+                    raise RuntimeError(
+                        f"0x0b17 asked 0x{address + len(out):06x}/{want}, "
+                        f"got 0x{got_address:06x}/{got_size}")
+                break
+            except (RuntimeError, TimeoutError):
+                if attempt == retries:
+                    raise
         out += reply[8:8 + got_size]
         print(f"\r  {label} {len(out)}/{size} B", end="", flush=True)
     print()

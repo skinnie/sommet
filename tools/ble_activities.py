@@ -48,6 +48,10 @@ def sync_lock(link, on):
 WRAP_MARGIN = 0x10000          # as walk_entries() / openambit's pmem20.c
 
 
+# #27: each 1024-byte 0x0b17 piece of the log is asked again up to this many times after a
+# lost reply, instead of the whole Bluetooth download failing (reads only). 3, as Android's
+# libambit ambit3_read_flash_region has done since 2026-08-09 (4 attempts per chunk).
+CHUNK_RETRIES = 3
 PIECE = 8192                   # read in pieces so progress can be told between them
 
 
@@ -66,7 +70,8 @@ def _read_logical(link, mem_start, mem_size, start, end, buf, tick=None):
     for a, b in _spans(mem_start, mem_size, start, end):
         while a < b:
             n = min(PIECE, b - a)
-            buf[a - mem_start:a - mem_start + n] = read_flash(link, a, n, label="ExerciseLog")
+            buf[a - mem_start:a - mem_start + n] = read_flash(link, a, n, label="ExerciseLog",
+                                                              retries=CHUNK_RETRIES)
             a += n
             if tick:
                 tick(n)
@@ -83,7 +88,8 @@ def read_new_activities(link, known_count, mem_start=EXERCISE_LOG_BASE,
     add up (the caller then reads the whole log). progress(done_bytes, total_bytes, moves)
     is called as the new moves come in."""
     if probe is None:
-        probe = read_flash(link, mem_start, 1024, label="ExerciseLog (header)")
+        probe = read_flash(link, mem_start, 1024, label="ExerciseLog (header)",
+                           retries=CHUNK_RETRIES)
     master = parse_master_header(probe)
     new = master["entries"] - known_count
     if new <= 0:
@@ -95,7 +101,8 @@ def read_new_activities(link, known_count, mem_start=EXERCISE_LOG_BASE,
     for _ in range(new):
         if not mem_start <= addr < stop:
             return None
-        head = read_flash(link, addr, min(12, stop - addr), label="ExerciseLog (entry)")
+        head = read_flash(link, addr, min(12, stop - addr), label="ExerciseLog (entry)",
+                          retries=CHUNK_RETRIES)
         if len(head) < 12 or head[:4] != b"PMEM":
             return None
         addrs.append((addr, int.from_bytes(head[4:8], "little")))
@@ -135,7 +142,8 @@ def read_activities(link, known_count=0, progress=None):
     """Returns (master, entries) - same shape `exercise_log.py main()`'s own watch-reading
     branch produces. `entries` is a list of (header, samples) tuples; pass each to
     `to_gpx()`/`to_fit()` for export, same as the USB CLI does."""
-    probe = read_flash(link, EXERCISE_LOG_BASE, 1024, label="ExerciseLog (header)")
+    probe = read_flash(link, EXERCISE_LOG_BASE, 1024, label="ExerciseLog (header)",
+                       retries=CHUNK_RETRIES)
     try:
         quick = read_new_activities(link, known_count, probe=probe, progress=progress)
     except (ValueError, IndexError, struct.error, RuntimeError):
@@ -145,11 +153,12 @@ def read_activities(link, known_count=0, progress=None):
     probe_master = parse_master_header(probe)
     needed = probe_master["next_free_address"] - EXERCISE_LOG_BASE + 8192
     needed = max(1024, min(EXERCISE_LOG_SIZE, needed))
-    data = read_flash(link, EXERCISE_LOG_BASE, needed, label="ExerciseLog")
+    data = read_flash(link, EXERCISE_LOG_BASE, needed, label="ExerciseLog", retries=CHUNK_RETRIES)
     try:
         entries = list(walk_entries(data, skip_count=known_count))
     except (IndexError, struct.error):
-        data = read_flash(link, EXERCISE_LOG_BASE, EXERCISE_LOG_SIZE, label="ExerciseLog")
+        data = read_flash(link, EXERCISE_LOG_BASE, EXERCISE_LOG_SIZE, label="ExerciseLog",
+                          retries=CHUNK_RETRIES)
         entries = list(walk_entries(data, skip_count=known_count))
     master = parse_master_header(data)
     return master, entries
