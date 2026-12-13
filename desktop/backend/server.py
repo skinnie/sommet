@@ -4266,20 +4266,39 @@ class Handler(BaseHTTPRequestHandler):
     def _send_activities_ble(self, ble_activities, master, entries, known_count, mark_synced,
                              clock_set=False):
         """The rest of GET /api/activities over Bluetooth: decode, mark synced, reply."""
+        from exercise_log import (                          # noqa: PLC0415
+            resolve_rule_labels, ruleoutput_series, ruleoutput_times)
         activities = []
         count = known_count
+        label_regions = None              # (CustomModes, Apps) bytes, read once, only if needed
         for header, samples in entries:
             count += 1
+            # Logged Suunto App outputs (LogRule=1): named after their apps and sent with the
+            # move, as the cable read does (exercise_log.py's move{n}.rules.json). Until
+            # 2026-12-13 Bluetooth moves had neither (GitHub #27 question 3).
+            rules = ruleoutput_series(samples)
+            rule_labels = {}
+            if rules:
+                if label_regions is None:
+                    label_regions = self._read_rule_label_regions_ble()
+                rule_labels = resolve_rule_labels(samples, *label_regions)
             fit_bytes = None
             try:
-                fit_bytes = ble_activities.to_fit(header, samples)
+                fit_bytes = ble_activities.to_fit(header, samples, rule_labels=rule_labels)
             except Exception:                                # noqa: BLE001 - GPX is the primary format; a FIT-encode edge case shouldn't fail the whole activity
                 pass
+            rule_outputs = None
+            if rules:
+                times = ruleoutput_times(samples)
+                rule_outputs = {name: {"label": rule_labels.get(name, name),
+                                       "times": times.get(name, []), "values": rules[name]}
+                                for name in rules}
             activities.append({
                 "index": count,
                 "gpx": ble_activities.to_gpx(header, samples),
                 "fit_base64": (base64.b64encode(fit_bytes).decode("ascii")
                                if fit_bytes else None),
+                "rule_outputs": rule_outputs,
             })
         # Experimental synced write-back over BLE (unverified - see mark_synced.mark_ble's
         # own docstring). Only the moves decoded this run. Best-effort: a write failure here
@@ -4293,6 +4312,24 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json(200, {"ok": True, "transport": "ble", "activities": activities,
                                "total_entries": master["entries"], "device": ble_device_key(),
                                "clock_set": clock_set})
+
+    def _read_rule_label_regions_ble(self):
+        """The CustomModes and Apps regions over Bluetooth, for resolve_rule_labels(): the same
+        two read-only 0x0b17 reads the cable read makes (exercise_log.py). (None, None) when
+        they fail or on a Kailash, which has no apps; the moves then keep ruleoutputN names."""
+        if linked_is_kailash():
+            return (None, None)
+        import apps as apps_mod                              # noqa: PLC0415
+        import custom_modes                                  # noqa: PLC0415
+        from write_nav import read_flash                     # noqa: PLC0415
+        try:
+            cm = read_flash(ble_bridge.bridge, custom_modes.CUSTOM_MODES_BASE,
+                            custom_modes.CUSTOM_MODES_SIZE, label="CustomModes")
+            apps_bytes = apps_mod.read_apps_region(ble_bridge.bridge)
+            return (cm, apps_bytes)
+        except Exception as exc:                             # noqa: BLE001 - names are a nicety
+            print(f"app names for logged outputs not read over Bluetooth: {exc}")
+            return (None, None)
 
     def _handle_pois_read(self):
         """POIs currently on the watch. Raw output, deliberately - unlike routes'
