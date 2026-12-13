@@ -49,6 +49,26 @@ export async function writeFitFile(id: string, base64: string, overwrite = false
   return path;
 }
 
+/** A move's logged Suunto App outputs ({name: {label, times, values}}, RuleOutputs.ts) as
+ *  <id>.rules.json next to its GPX - the desktop's cable read keeps move{n}.rules.json the same way. */
+export async function writeRulesFile(id: string, rules: object, overwrite = false): Promise<string | null> {
+  await ensureDir();
+  const path = `${ACTIVITIES_DIR}/${activityFileStem(id)}.rules.json`;
+  if (!overwrite && await RNFS.exists(path)) return null;
+  await RNFS.writeFile(path, JSON.stringify(rules), 'utf8');
+  return path;
+}
+
+/** The logged app outputs kept next to a GPX; null when the move has none. */
+export async function readRulesForGpx(gpxPath: string): Promise<Record<string, any> | null> {
+  const path = gpxPath.replace(/\.gpx$/, '.rules.json');
+  try {
+    if (!(await RNFS.exists(path))) return null;
+    const o = JSON.parse(await RNFS.readFile(path, 'utf8'));
+    return o && typeof o === 'object' ? o : null;
+  } catch { return null; }
+}
+
 /** Whether the move's FIT (<id>.fit) is on this device. */
 export async function fitFileExists(id: string): Promise<boolean> {
   return RNFS.exists(`${ACTIVITIES_DIR}/${activityFileStem(id)}.fit`);
@@ -100,6 +120,8 @@ export async function readGpxFile(path: string): Promise<string> {
 /** Supprime un fichier GPX du stockage local. */
 export async function deleteGpxFile(path: string): Promise<void> {
   if (await RNFS.exists(path)) await RNFS.unlink(path);
+  const rules = path.replace(/\.gpx$/, '.rules.json');   // its logged app outputs go with it
+  if (rules !== path && await RNFS.exists(rules)) await RNFS.unlink(rules).catch(() => undefined);
 }
 
 /** Liste tous les fichiers GPX présents dans le dossier activities/. */

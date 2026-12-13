@@ -69,6 +69,16 @@ function startsWithMagic(b: Uint8Array, off: number): boolean {
   return true;
 }
 
+/** The Apps region's used length from its directory header (total_length = the last u32 of the
+ * [u16 n][u16 n^2][u32 offset]*n [u32 total] table). 0 for an empty/0xFF region. */
+export function appsUsedLength(probe: Uint8Array): number {
+  if (probe.length < 8) return 0;
+  const n = u16(probe, 0);
+  const tableLen = 4 + 4 * (n + 1);
+  if (n === 0 || n > 1000 || tableLen > probe.length) return 0;
+  return u32(probe, 4 + 4 * n);
+}
+
 /** Decode the Apps region into its live entries (with each entry's raw block). Returns [] for
  * an empty/all-0xFF region or anything that doesn't match the directory format - never guesses. */
 export function decodeApps(data: Uint8Array): AppEntry[] {

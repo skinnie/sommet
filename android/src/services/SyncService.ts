@@ -1,6 +1,7 @@
 import { DeviceProvider } from './devices/DeviceProvider';
 import { ambitDeviceProvider } from './devices/AmbitDeviceProvider';
-import { writeGpxFile, writeFitFile } from './GpxService';
+import { writeGpxFile, writeFitFile, writeRulesFile } from './GpxService';
+import { anyRuleOutputs, buildRuleOutputs } from './RuleOutputs';
 import { extractGpxMetadata } from './GpxParser';
 import { isActivitySynced, isActivityDeleted, markActivitySynced, getAllSyncedIds, clearDeletedActivities, rejectJunkActivity } from '../database/db';
 import { isMarkSyncedEnabled } from './MarkSynced';
@@ -113,6 +114,22 @@ export async function runSync(
     }
   }
 
+  // Logged Suunto App outputs (ruleoutput1..5) of each move, same indices as gpxLogs, and - only
+  // when some move has them - the two read-only regions that name them after their apps (once
+  // per sync). Best-effort: a move without names keeps ruleoutputN; nothing here fails a sync.
+  let ruleLogs: string[] = [];
+  let ruleRegions: { customModes: Uint8Array; apps: Uint8Array } | null = null;
+  if (provider.getLogRuleOutputs) {
+    try {
+      ruleLogs = await provider.getLogRuleOutputs();
+      if (anyRuleOutputs(ruleLogs) && provider.readRuleLabelRegions) {
+        ruleRegions = await provider.readRuleLabelRegions();
+      }
+    } catch (e: any) {
+      console.log('[sync] logged app outputs not read, moves still saved:', e?.message ?? e);
+    }
+  }
+
   // ── 2b. Mark-synced write-back (experimental Settings toggle, OFF by default) ──
   // The moves in gpxLogs are exactly the ones read this session (the watch skipped the
   // already-known ones), so their indices match the native cache 0..gpxLogs.length-1. Tell
@@ -182,6 +199,15 @@ export async function runSync(
         await writeFitFile(id, fitLogs[i], refresh);
       } catch (e: any) {
         console.log(`[sync] .fit write failed for ${id}, GPX still saved:`, e?.message ?? e);
+      }
+    }
+
+    if (ruleLogs[i]) {
+      try {
+        const rules = buildRuleOutputs(ruleLogs[i], ruleRegions?.customModes ?? null, ruleRegions?.apps ?? null);
+        if (rules) await writeRulesFile(id, rules, refresh);
+      } catch (e: any) {
+        console.log(`[sync] app outputs not saved for ${id}, GPX still saved:`, e?.message ?? e);
       }
     }
 

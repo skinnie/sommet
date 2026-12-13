@@ -146,6 +146,14 @@ static std::vector<std::string> g_log_cache;
 // g_log_cache is. See fitexport::build / log_push_callback.
 static std::vector<std::string> g_log_fit_b64;
 
+// Parallel to g_log_cache: each read move's logged Suunto App outputs (ruleoutput1..5, periodic
+// types 0x64-0x68) as compact JSON {"sportmode":N,"series":{"ruleoutputN":{"times":[s..],
+// "values":[..]}}}, or "" when the move logged none. Mirrors exercise_log.py's
+// ruleoutput_series()/ruleoutput_times() (same 0x80000000 "absent" filter, times = the periodic
+// sample's own relative time in s, one decimal). The TS side names each slot from the sport
+// mode (sportmode = the 'activity' sample's CustomModeID) - RuleOutputs.ts.
+static std::vector<std::string> g_log_rules_json;
+
 // Parallel to g_log_cache: each read move's own header date_time, kept so
 // nativeAmbitMarkReadLogsSynced can rebuild the minimal ambit_log_entry_t that
 // libambit_log_synced() needs (it reads only header.date_time - see
@@ -897,6 +905,65 @@ static std::vector<uint8_t> build(const ambit_log_entry_t *entry) {
 
 // ─── Callback libambit_log_read ────────────────────────────────────────────────
 
+static std::string buildRuleOutputsJson(const ambit_log_entry_t *e)
+{
+    std::vector<double> times[5];
+    std::vector<int32_t> values[5];
+    bool haveMode = false;
+    uint32_t sportmode = 0;
+    bool any = false;
+    for (uint32_t i = 0; i < e->samples_count; i++) {
+        const ambit_log_sample_t &smp = e->samples[i];
+        if (smp.type == ambit_log_sample_type_activity && !haveMode) {
+            haveMode = true;
+            sportmode = smp.u.activity.sportmode;
+            continue;
+        }
+        if (smp.type != ambit_log_sample_type_periodic) continue;
+        for (int k = 0; k < smp.u.periodic.value_count; k++) {
+            const ambit_log_sample_periodic_value_t &v = smp.u.periodic.values[k];
+            int slot = -1;
+            int32_t val = 0;
+            switch (v.type) {
+                case ambit_log_sample_periodic_type_ruleoutput1: slot = 0; val = v.u.ruleoutput1; break;
+                case ambit_log_sample_periodic_type_ruleoutput2: slot = 1; val = v.u.ruleoutput2; break;
+                case ambit_log_sample_periodic_type_ruleoutput3: slot = 2; val = v.u.ruleoutput3; break;
+                case ambit_log_sample_periodic_type_ruleoutput4: slot = 3; val = v.u.ruleoutput4; break;
+                case ambit_log_sample_periodic_type_ruleoutput5: slot = 4; val = v.u.ruleoutput5; break;
+                default: break;
+            }
+            if (slot < 0 || val == INT32_MIN) continue;   // 0x80000000 = no live value this sample
+            times[slot].push_back(std::round(smp.time / 100.0) / 10.0);
+            values[slot].push_back(val);
+            any = true;
+        }
+    }
+    if (!any) return std::string();
+    std::ostringstream o;
+    o << "{\"sportmode\":";
+    if (haveMode) o << sportmode; else o << "null";
+    o << ",\"series\":{";
+    bool first = true;
+    for (int sl = 0; sl < 5; sl++) {
+        if (values[sl].empty()) continue;
+        if (!first) o << ",";
+        first = false;
+        o << "\"ruleoutput" << (sl + 1) << "\":{\"times\":[";
+        for (size_t j = 0; j < times[sl].size(); j++) {
+            if (j) o << ",";
+            o << std::fixed << std::setprecision(1) << times[sl][j];
+        }
+        o << "],\"values\":[";
+        for (size_t j = 0; j < values[sl].size(); j++) {
+            if (j) o << ",";
+            o << values[sl][j];
+        }
+        o << "]}";
+    }
+    o << "}}";
+    return o.str();
+}
+
 static void log_push_callback(void *userdata, ambit_log_entry_t *log_entry)
 {
     (void)userdata;
@@ -910,6 +977,8 @@ static void log_push_callback(void *userdata, ambit_log_entry_t *log_entry)
     std::vector<uint8_t> fit = fitexport::build(log_entry);
     g_log_fit_b64.push_back(fit.empty() ? std::string()
                                         : base64Encode(fit.data(), fit.size()));
+    // Logged Suunto App outputs, same index (best-effort, "" when none).
+    g_log_rules_json.push_back(buildRuleOutputsJson(log_entry));
     LOGI("log_push_callback: log #%zu ajouté (%zu bytes gpx, %zu bytes fit)",
          g_log_cache.size(), gpx.size(), fit.size());
     // Ne pas libérer ici : device_driver_ambit.c appelle libambit_log_entry_free après push_cb
@@ -953,6 +1022,7 @@ Java_com_ambitsyncmodern_usb_AmbitUsbModule_nativeAmbitInit(
     }
     g_log_cache.clear();
     g_log_fit_b64.clear();
+    g_log_rules_json.clear();
     g_log_dates.clear();
 
     g_device = libambit_new_from_fd(fd, epIn, epOut,
@@ -1046,6 +1116,7 @@ Java_com_ambitsyncmodern_usb_AmbitUsbModule_nativeAmbitGetLogCount(
 
     g_log_cache.clear();
     g_log_fit_b64.clear();
+    g_log_rules_json.clear();
     g_log_dates.clear();
     int ret = libambit_log_read(g_device,
                                 log_skip_callback,
@@ -1099,6 +1170,21 @@ Java_com_ambitsyncmodern_usb_AmbitUsbModule_nativeAmbitGetLogAsFit(
         return nullptr;
     }
     return env->NewStringUTF(g_log_fit_b64[(size_t)index].c_str());
+}
+
+/**
+ * nativeAmbitGetLogRuleOutputs
+ *
+ * The logged Suunto App outputs of the log at `index` (same index as nativeAmbitGetLogAsGpx),
+ * as the JSON buildRuleOutputsJson() made; "" when that move logged none, null one past the end.
+ */
+JNIEXPORT jstring JNICALL
+Java_com_ambitsyncmodern_usb_AmbitUsbModule_nativeAmbitGetLogRuleOutputs(
+        JNIEnv *env, jobject /* thiz */, jint index)
+{
+    if (index < 0 || (size_t)index >= g_log_rules_json.size())
+        return nullptr;
+    return env->NewStringUTF(g_log_rules_json[(size_t)index].c_str());
 }
 
 /**
@@ -2187,6 +2273,7 @@ Java_com_ambitsyncmodern_usb_AmbitUsbModule_nativeAmbitDisconnect(
     LOGI("nativeAmbitDisconnect");
     g_log_cache.clear();
     g_log_fit_b64.clear();
+    g_log_rules_json.clear();
     g_log_dates.clear();
     if (g_device) {
         libambit_close(g_device);
@@ -2236,6 +2323,7 @@ Java_com_ambitsyncmodern_ble_AmbitBleModule_nativeAmbitBleInit(
     }
     g_log_cache.clear();
     g_log_fit_b64.clear();
+    g_log_rules_json.clear();
     g_log_dates.clear();
 
     JavaVM *jvm = nullptr;

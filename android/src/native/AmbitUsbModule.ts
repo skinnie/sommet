@@ -164,6 +164,11 @@ export const getLogs    = (knownIds?: string[]) => ambitConnector.getLogs(knownI
  * right after getLogs(), before any reconnect. Outdoor = track + sensor channels, indoor = sensor
  * channels. See fitexport::build (jni_bridge.cpp / AmbitUsbModule.mm). */
 export const getLogFits = (): Promise<string[]> => NativeAmbit.getLogFits();
+/** The logged Suunto App outputs of each move read by the last getLogs(), index-aligned with
+ * its GPX array: native JSON per move, "" for a move that logged none (RuleOutputs.ts reads it).
+ * Same native cache as getLogFits() - no watch traffic. [] where the native side lacks it (iOS). */
+export const getLogRuleOutputs = (): Promise<string[]> =>
+  typeof NativeAmbit.getLogRuleOutputs === 'function' ? NativeAmbit.getLogRuleOutputs() : Promise.resolve([]);
 export const updateSgee = (path: string) => ambitConnector.updateSgee!(path);
 
 /** Experimental "mark synced" write-back (OFF by default). Marks every move read this session

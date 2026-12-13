@@ -30,6 +30,14 @@ export interface DeviceProvider {
    *  right after getLogs() (reads the same native cache; does not re-read the watch). */
   getLogFits?(): Promise<string[]>;
 
+  /** The logged Suunto App outputs (ruleoutput1..5) of each move, index-aligned with getLogs()'s
+   *  array: native JSON per move, "" when none. Optional; call right after getLogs(). */
+  getLogRuleOutputs?(): Promise<string[]>;
+
+  /** The CustomModes and Apps regions, read-only, to name those outputs after their apps.
+   *  null where the watch has none (Kailash, Ambit1/2) or the read failed. */
+  readRuleLabelRegions?(): Promise<{ customModes: Uint8Array; apps: Uint8Array } | null>;
+
   /** S'abonne aux événements de progression pendant getLogs(). Retourne une fonction de désinscription. */
   onSyncProgress(callback: (event: SyncProgressEvent) => void): () => void;
 

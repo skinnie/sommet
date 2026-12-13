@@ -1,7 +1,7 @@
 import { connect, disconnect, readRegion, readCustomModesRaw, writeRegion, writeCustomModesRaw, isBleTransportActive } from '../native/AmbitUsbModule';
 import { base64ToBytes, bytesToBase64 } from './Base64';
 import { decode as decodeCM, encodeRegion, DecodedRegion } from './SportModeCodec';
-import { decodeApps, buildAppsRegion } from './AppsCodec';
+import { decodeApps, buildAppsRegion, appsUsedLength } from './AppsCodec';
 import { resolveRegion } from './MemoryMap';
 import { CatalogEntry, getBinary } from './CatalogService';
 import { installShortcutIntoMode } from './AppInstallCore';
@@ -12,24 +12,12 @@ export { installShortcutIntoMode, APP_SLOT_TYPES } from './AppInstallCore';
 
 const CUSTOM_MODES_SIZE = 12288;
 
-const u16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);
-const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
-
 // ─── orchestration ────────────────────────────────────────────────────────────────────────
 export interface InstallState {
   phase: 'idle' | 'compiling' | 'connecting' | 'reading' | 'writingApps' | 'writingModes' | 'verifying' | 'done' | 'error';
   error?: string;
 }
 
-/** Read the Apps region's used length from its directory header (total_length = the last u32 of
- * the [u16 n][u16 n^2][u32 offset]*n [u32 total] table). Returns 0 for an empty/0xFF region. */
-function appsUsedLength(probe: Uint8Array): number {
-  if (probe.length < 8) return 0;
-  const n = u16(probe, 0);
-  const tableLen = 4 + 4 * (n + 1);
-  if (n === 0 || n > 1000 || tableLen > probe.length) return 0;
-  return u32(probe, 4 + 4 * n);
-}
 
 function bytesEqualPrefix(a: Uint8Array, b: Uint8Array, len: number): boolean {
   for (let i = 0; i < len; i++) if (a[i] !== b[i]) return false;

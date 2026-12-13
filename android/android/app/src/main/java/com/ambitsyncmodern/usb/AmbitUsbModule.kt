@@ -85,6 +85,7 @@ class AmbitUsbModule(private val reactContext: ReactApplicationContext) :
     private external fun nativeAmbitGetLogCount(knownDates: Array<String>): Int
     private external fun nativeAmbitGetLogAsGpx(index: Int): String?
     private external fun nativeAmbitGetLogAsFit(index: Int): String?
+    private external fun nativeAmbitGetLogRuleOutputs(index: Int): String?
     private external fun nativeAmbitMarkReadLogsSynced(): Int
     private external fun nativeAmbitSendSgee(data: ByteArray): Boolean
     private external fun nativeAmbitWriteRoutes(
@@ -492,6 +493,28 @@ class AmbitUsbModule(private val reactContext: ReactApplicationContext) :
             while (true) {
                 val fit = nativeAmbitGetLogAsFit(i) ?: break   // null = past the end of the cache
                 results.pushString(fit)
+                i++
+            }
+            promise.resolve(results)
+        }
+    }
+
+    // ─── getLogRuleOutputs() ──────────────────────────────────────────────────
+    // The logged Suunto App outputs (ruleoutput1..5) of each log read by the most recent
+    // getLogs(), aligned index-for-index with that GPX array: compact JSON per move, "" for a
+    // move that logged none. Reads the same native cache as getLogFits() - no watch traffic.
+    @ReactMethod
+    fun getLogRuleOutputs(promise: Promise) {
+        if (!jniLoaded) {
+            promise.reject("JNI_NOT_LOADED", "Native library unavailable")
+            return
+        }
+        executor.execute {
+            val results = Arguments.createArray()
+            var i = 0
+            while (true) {
+                val json = nativeAmbitGetLogRuleOutputs(i) ?: break   // null = past the end
+                results.pushString(json)
                 i++
             }
             promise.resolve(results)

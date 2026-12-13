@@ -17,6 +17,7 @@ import { DeviceProvider, DeviceInfo } from './DeviceProvider';
 import { SyncProgressEvent } from '../../native/AmbitUsbModule';
 import { markReadLogsSynced } from '../MarkSynced';
 import { syncWatchSteps } from '../AmbitSteps';
+import { readRuleLabelRegions } from '../RuleLabelRegions';
 
 export class AmbitBleDeviceProvider implements DeviceProvider {
   readonly deviceName = 'Suunto Ambit (BLE)';
@@ -42,6 +43,14 @@ export class AmbitBleDeviceProvider implements DeviceProvider {
 
   getLogFits(): Promise<string[]> {
     return AmbitUsbModule.getLogFits();
+  }
+
+  getLogRuleOutputs(): Promise<string[]> {
+    return AmbitUsbModule.getLogRuleOutputs();
+  }
+
+  readRuleLabelRegions(): Promise<{ customModes: Uint8Array; apps: Uint8Array } | null> {
+    return readRuleLabelRegions();
   }
 
   onSyncProgress(callback: (event: SyncProgressEvent) => void): () => void {

@@ -12,6 +12,9 @@ import { useThemeMode } from '../../theme/ThemeModeContext';
 import { useNavigation } from '@react-navigation/native';
 import { Button } from '../ui/primitives';
 import { splitMove } from '../../services/SplitMove';
+import { readRulesForGpx } from '../../services/GpxService';
+import { ruleSeriesList, RuleSeries } from '../../services/RuleOutputs';
+import RuleOutputChart from './RuleOutputChart';
 // Shared with the desktop (edit shared/, then tools/gen_activity_view.py): what each sport shows
 // and the maths behind it - the same files the desktop's QML runs.
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -47,6 +50,25 @@ function Seg({ label, on, onPress, t }: { label: string; on: boolean; onPress: (
   );
 }
 
+// A chart metric switch (Q28 b, parity with the desktop's MetricToggle): a tick box and a swatch
+// in the line's own colour, so it is plain which lines are on and that several can be on at once.
+function MetricToggle({ label, on, swatch, onPress, t, dark }: { label: string; on: boolean; swatch: string; onPress: () => void; t: V3Colors; dark: boolean }) {
+  return (
+    <TouchableOpacity onPress={onPress} activeOpacity={0.8}
+      accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={label}
+      style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 11, height: 32, borderRadius: 8, borderWidth: 1,
+               borderColor: on ? swatch : t.borderStrong, backgroundColor: on ? swatch + (dark ? '38' : '24') : t.card,
+               marginRight: 6, marginBottom: 6 }}>
+      <View style={{ width: 14, height: 14, borderRadius: 3, borderWidth: 1.5, borderColor: on ? swatch : t.mutedText,
+                     backgroundColor: on ? swatch : 'transparent', alignItems: 'center', justifyContent: 'center', marginRight: 7 }}>
+        {on && <Text style={{ color: dark ? t.background : '#FFFFFF', fontSize: 10, fontWeight: '700', lineHeight: 12 }}>{'\u2713'}</Text>}
+      </View>
+      <View style={{ width: 14, height: 3, borderRadius: 1.5, backgroundColor: swatch, opacity: on ? 1 : 0.45, marginRight: 7 }} />
+      <Text style={{ fontSize: 12, color: on ? t.text : t.mutedText, fontWeight: on ? '700' : '400' }}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
 export default function ActivityPanel({ activity, meta, hasMap, mapView, onHover, onStretch, onColoured }: Props) {
   const t = useV3Theme();
   const { isDark } = useThemeMode();
@@ -77,6 +99,7 @@ export default function ActivityPanel({ activity, meta, hasMap, mapView, onHover
   const [swimY, setSwimY] = useState<'len' | 'pace'>('len');
   const [swimColour, setSwimColour] = useState<'stroke' | 'speed'>('stroke');
   const [swimHr, setSwimHr] = useState(false);
+  const [rules, setRules] = useState<RuleSeries[]>([]);
 
   // ---- load
   useEffect(() => {
@@ -84,6 +107,8 @@ export default function ActivityPanel({ activity, meta, hasMap, mapView, onHover
     setSt(null); setLoading(true); setError(''); setZoom(null); setHover(-1); setPlanned(null); setTab('overview');
     AsyncStorage.getItem(ADVANCED_POWER_KEY).then(v => alive && setAdvanced(v === '1')).catch(() => undefined);
     getZoneGroups().then(g => alive && setZoneGroups(g)).catch(() => undefined);
+    setRules([]);
+    if (activity.gpx_path) readRulesForGpx(activity.gpx_path).then(r => alive && setRules(ruleSeriesList(r as any))).catch(() => undefined);
     getStreams(activity)
       .then(x => {
         if (!alive) return;
@@ -311,7 +336,7 @@ export default function ActivityPanel({ activity, meta, hasMap, mapView, onHover
   const pressedLaps = !!(st && st.laps_kind === 'pressed') && sport !== 'pool_swim';
   const showCharts = !!sc.chart && (hasPlot || swimMode);
   const tabs: ['overview' | 'charts' | 'laps', string][] = [['overview', 'Overview']];
-  if (showCharts) tabs.push(['charts', 'Charts']);
+  if (showCharts || rules.length > 0) tabs.push(['charts', 'Charts']);
   if (pressedLaps) tabs.push(['laps', 'Laps']);
   const info = (label: string, text: string) => Alert.alert(label, text);
 
@@ -408,6 +433,7 @@ export default function ActivityPanel({ activity, meta, hasMap, mapView, onHover
 
       {tab === 'charts' && (
         <View style={s.card}>
+          {showCharts && (<>
           {swimMode ? (
             <View style={s.wrapRow}>
               <Seg t={t} label="Time per length" on={swimY === 'len'} onPress={() => setSwimY('len')} />
@@ -418,8 +444,10 @@ export default function ActivityPanel({ activity, meta, hasMap, mapView, onHover
             </View>
           ) : (
             <>
+              <Text style={[s.caption, { marginTop: 0, marginBottom: 6 }]}>Pick one or more to overlay them on one chart.</Text>
               <View style={s.wrapRow}>
-                {chans.map(c => <Seg key={c.id} t={t} label={c.label} on={!!chanOn[c.id]} onPress={() => {
+                {chans.map(c => <MetricToggle key={c.id} t={t} dark={isDark} label={c.label}
+                  swatch={(t as any)[c.color] || t.primary} on={!!chanOn[c.id]} onPress={() => {
                   const on = !chanOn[c.id];
                   setChanOn(o => ({ ...o, [c.id]: on }));
                   if (on) setFocusId(c.id); else if (focusId === c.id) setFocusId('');
@@ -472,6 +500,11 @@ export default function ActivityPanel({ activity, meta, hasMap, mapView, onHover
             <Text style={s.caption}>{st.sets.length} sets between rests at the wall. Longest non-stop: {st.longest_nonstop_m} m.</Text>)}
           {AVL.workoutLines(st).map((w: { start_s: number; text: string }) => (
             <Text key={w.start_s} style={[s.caption, { color: t.text }]}>{w.text}</Text>))}
+          </>)}
+          {rules.length > 0 && (<>
+            <Text style={[s.caption, { marginTop: showCharts ? 14 : 0 }]}>Logged Suunto App output, recorded into the move (LogRule).</Text>
+            {rules.map((r, i) => <RuleOutputChart key={r.label + i} series={r} t={t} />)}
+          </>)}
         </View>)}
 
       {tab === 'laps' && st && (
