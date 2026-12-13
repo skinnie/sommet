@@ -99,6 +99,18 @@ describe('several watches', () => {
     expect((await loadWatchSteps()).pop()).toEqual({ date: '2026-10-22', steps: 4100 });
   });
 
+  it('adds up the watches worn on the same day (André, 2026-12-13)', async () => {
+    // Monday: Peak in the morning, white Kailash in the afternoon; Tuesday: the black Peak.
+    await mergeWatchSteps([day('2026-12-07', 4000), day('2026-12-08', 0)], 'PEAK');
+    await mergeWatchSteps([day('2026-12-07', 2500)], 'KAILASH-WHITE');
+    await mergeWatchSteps([day('2026-12-07', 0), day('2026-12-08', 8000)], 'PEAK-BLACK');
+    expect(await loadWatchSteps()).toEqual([
+      { date: '2026-12-07', steps: 6500 }, { date: '2026-12-08', steps: 8000 }]);
+    // a newer read of one watch replaces only its own part of the day
+    await mergeWatchSteps([day('2026-12-07', 3000)], 'KAILASH-WHITE');
+    expect((await loadWatchSteps())[0]).toEqual({ date: '2026-12-07', steps: 7000 });
+  });
+
   it('keeps the days stored before watches were told apart', async () => {
     store['health.watchSteps'] = JSON.stringify([{ date: '2026-09-01', steps: 12000 }]);
     await mergeWatchSteps([day('2026-09-01', 0), day('2026-10-18', 50)], 'PEAK');

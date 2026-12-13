@@ -428,12 +428,17 @@ void ActivityService::readWatchActivities(int productId, const QString &serial,
 
 // Each watch's own days, kept apart: {watch: {date: value}} at byKey (André, 2026-10-26: "it
 // should import from any, so we can merge"). The list Health shows (mergedKey, [{date, value}])
-// takes, per day, the highest value any watch has: a watch left on the desk reports 0 for a day
-// the one on the wrist counted and must not erase it, and two watches worn together aren't
-// counted twice. A newer read of a day replaces that watch's older one (today's count grows).
-// The list kept before watches were told apart stays, as "earlier".
+// is, per day:
+//  - steps (sum = true): the SUM of every watch's count. André, 2026-12-13: he wears one watch at
+//    a time and changes watch during the week, even within a day ("no one wears two watches");
+//    a watch left on the desk adds its 0.
+//  - activity kcal (sum = false): the highest value any watch has, as before.
+// A newer read of a day replaces that watch's older one (today's count grows). The list kept
+// before watches were told apart stays, as "earlier": a day it has counts as at least that much.
+// Same rule as Android's AmbitSteps.ts storeByWatch().
 static QJsonObject storeByWatch(QSettings &s, const QString &byKey, const QString &mergedKey,
-                                const QString &watch, const QMap<QString, double> &days)
+                                const QString &watch, const QMap<QString, double> &days,
+                                bool sum = false)
 {
     QJsonObject all = QJsonDocument::fromJson(s.value(byKey).toString().toUtf8()).object();
     if (!s.contains(byKey)) {
@@ -455,13 +460,24 @@ static QJsonObject storeByWatch(QSettings &s, const QString &byKey, const QStrin
     s.setValue(byKey, QString::fromUtf8(QJsonDocument(all).toJson(QJsonDocument::Compact)));
 
     QMap<QString, double> merged;
+    const QString earlierKey = QStringLiteral("earlier");
     for (auto w = all.constBegin(); w != all.constEnd(); ++w) {
+        if (sum && w.key() == earlierKey)
+            continue;
         const QJsonObject perDay = w.value().toObject();
         for (auto d = perDay.constBegin(); d != perDay.constEnd(); ++d) {
             const double v = d.value().toDouble();
-            if (!merged.contains(d.key()) || v > merged.value(d.key()))
+            if (sum)
+                merged.insert(d.key(), merged.value(d.key(), 0.0) + v);
+            else if (!merged.contains(d.key()) || v > merged.value(d.key()))
                 merged.insert(d.key(), v);
         }
+    }
+    if (sum) {
+        const QJsonObject earlier = all.value(earlierKey).toObject();
+        for (auto d = earlier.constBegin(); d != earlier.constEnd(); ++d)
+            if (!merged.contains(d.key()) || d.value().toDouble() > merged.value(d.key()))
+                merged.insert(d.key(), d.value().toDouble());
     }
     QJsonArray out;
     for (auto it = merged.constBegin(); it != merged.constEnd(); ++it)
@@ -507,7 +523,7 @@ void ActivityService::readWatchSteps(int productId, const QString &serial)
         }
         const QJsonObject stepsByWatch = storeByWatch(
             s, QStringLiteral("health/watchStepsByWatch"), QStringLiteral("health/watchSteps"),
-            watch, steps);
+            watch, steps, /*sum=*/true);
 
         // The same read carries the watch's "Activity" display (tools/ambit_steps.py):
         // health/watchActivity = [{date, value kcal}], one per day (the watch keeps 7 days).

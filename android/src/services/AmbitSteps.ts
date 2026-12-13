@@ -263,14 +263,17 @@ async function readJson(key: string): Promise<any> {
 }
 
 /** Each watch's own days, kept apart at `byKey` (André, 2026-10-26: "it should import from any,
- *  so we can merge"). The list Health shows (`mergedKey`, [{date, <field>}]) takes, per day, the
- *  highest value any watch has: a watch left on the desk reports 0 for a day the one on the
- *  wrist counted and must not erase it, and two watches worn together aren't counted twice. A
- *  newer read of a day replaces that watch's older one (today's count grows). The list kept
- *  before watches were told apart stays, as "earlier". Same rule as the desktop's
- *  ActivityService storeByWatch(). */
+ *  so we can merge"). The list Health shows (`mergedKey`, [{date, <field>}]) is, per day:
+ *  - steps (`combine` 'sum'): the SUM of every watch's count. André, 2026-12-13: he wears one
+ *    watch at a time and changes watch during the week, even within a day ("no one wears two
+ *    watches"); a watch left on the desk adds its 0.
+ *  - activity kcal ('max'): the highest value any watch has, as before.
+ *  A newer read of a day replaces that watch's older one (today's count grows). The list kept
+ *  before watches were told apart stays, as "earlier": a day it has counts as at least that
+ *  much. Same rule as the desktop's ActivityService storeByWatch(). */
 async function storeByWatch(byKey: string, mergedKey: string, field: 'steps' | 'kcal',
-                            watch: string, days: Array<{ date: string; value: number }>): Promise<ByWatch> {
+                            watch: string, days: Array<{ date: string; value: number }>,
+                            combine: 'sum' | 'max' = 'max'): Promise<ByWatch> {
   const stored = await readJson(byKey);
   const all: ByWatch = stored && typeof stored === 'object' && !Array.isArray(stored) ? stored : {};
   if (!stored) {
@@ -289,9 +292,17 @@ async function storeByWatch(byKey: string, mergedKey: string, field: 'steps' | '
   await AsyncStorage.setItem(byKey, JSON.stringify(all));
 
   const merged = new Map<string, number>();
-  for (const perDay of Object.values(all)) {
+  for (const [name, perDay] of Object.entries(all)) {
+    if (combine === 'sum' && name === 'earlier') continue;
     for (const [date, v] of Object.entries(perDay ?? {})) {
-      if (typeof v === 'number' && (!merged.has(date) || v > merged.get(date)!)) merged.set(date, v);
+      if (typeof v !== 'number') continue;
+      if (combine === 'sum') merged.set(date, (merged.get(date) ?? 0) + v);
+      else if (!merged.has(date) || v > merged.get(date)!) merged.set(date, v);
+    }
+  }
+  if (combine === 'sum') {
+    for (const [date, v] of Object.entries(all.earlier ?? {})) {
+      if (typeof v === 'number' && v > (merged.get(date) ?? -1)) merged.set(date, v);
     }
   }
   const list = Array.from(merged.entries()).sort((a, b) => a[0].localeCompare(b[0]))
@@ -303,7 +314,7 @@ async function storeByWatch(byKey: string, mergedKey: string, field: 'steps' | '
 /** Stores one watch's read of its daily steps; returns every watch's days. */
 export async function mergeWatchSteps(days: StepsDay[], watch = 'watch'): Promise<ByWatch> {
   return storeByWatch(STEPS_BY_WATCH_KEY, STORE_KEY, 'steps', watch,
-                      days.map(d => ({ date: d.date, value: d.steps })));
+                      days.map(d => ({ date: d.date, value: d.steps })), 'sum');
 }
 
 /** Every day of watch activity Sommet has read, oldest first: [{date, kcal}]. */
