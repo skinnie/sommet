@@ -882,6 +882,24 @@ void DeviceService::disconnectBle()
     connect(reply, &QNetworkReply::finished, reply, &QNetworkReply::deleteLater);
 }
 
+// Sommet stops looking for a watch over Bluetooth, without unpairing anything. The strip's
+// per-watch "Forget" unpairs one watch itself (bt_bonds.py) and then calls this when no Suunto
+// watch is left; it used to call forgetBle(), whose /api/ble/forget unpairs EVERY paired watch
+// (André, P5Q Windows, 2026-12-13: forgetting the Ambit3 forgot the Alpha too).
+void DeviceService::stopLookingForWatch()
+{
+    QSettings().setValue(QStringLiteral("bluetooth/watchPaired"), false);
+    m_blePollTimer.stop();
+    m_bleWatching = false;
+    m_bleAttempting = false;
+    m_bleSubscribed = false;
+    m_bleHandshakeDone = false;
+    m_blePendingPasskeyDevice.clear();
+    m_bleError.clear();
+    m_blePairingFixNotice.clear();
+    emit bleStateChanged();
+}
+
 void DeviceService::forgetBle()
 {
     QSettings().setValue(QStringLiteral("bluetooth/watchPaired"), false);

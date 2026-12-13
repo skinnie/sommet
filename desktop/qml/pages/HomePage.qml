@@ -292,8 +292,11 @@ PageFlickable {
             if (r && r.ok) {
                 dropMagene()
                 // A forgotten watch is no longer looked for when Sommet opens (P5Q, 2026-11-25:
-                // the quiet start kept calling it and Pair then asked for nothing).
-                if (dev.kind === "suunto") DeviceService.forgetBle()
+                // the quiet start kept calling it and Pair then asked for nothing) - but only
+                // when no other Suunto watch is still paired. Not forgetBle(): its
+                // /api/ble/forget unpairs every watch (P5Q Windows, 2026-12-13).
+                const othersLeft = forgetDialog.devices.some(d => d.kind === "suunto" && d.address !== dev.address)
+                if (dev.kind === "suunto" && !othersLeft) DeviceService.stopLookingForWatch()
             }
             else forgetDialog.msg = (r && r.error) || qsTr("Couldn't forget it")
             forgetDialog.load()

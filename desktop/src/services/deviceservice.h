@@ -324,6 +324,7 @@ public:
     // the bond immediately without also starting one - useful when the watch itself is the
     // one that needs a fresh "Pair Mobile App" tap next, not this app.
     Q_INVOKABLE void forgetBle();
+    Q_INVOKABLE void stopLookingForWatch();   // no unpairing; see the .cpp
 
     bool bleExperimentEnabled() const { return m_bleExperimentEnabled; }
     void setBleExperimentEnabled(bool value);
