@@ -33,7 +33,15 @@ QtObject {
     // have - e.g. planned moves: their 0x0b21 memory map declares NO TrainingProgram region
     // (confirmed in the real traverse pcaps), so Intervals must not be offered for them, same
     // as it already isn't for the Kailash. André, 2026-08-18.
-    readonly property bool isTraverse: connected && !isGarmin && (DeviceService.model === "Jabiru" || DeviceService.model === "Loon")
+    // Each model its own entry (Android HomeScreen.tsx NO_TRAINING_PROGRAM_MODELS):
+    readonly property var noTrainingProgramModels: ({
+        // Traverse: no TrainingProgram region in the 0x0b21 map of the real traverse pcaps.
+        "Jabiru": true,
+        // Traverse Alpha: no TrainingProgram region in the real Alpha's own 0x0b21 map
+        // (SuuntoLink capture, 2026-12-13).
+        "Loon": true
+    })
+    readonly property bool isTraverse: connected && !isGarmin && noTrainingProgramModels[DeviceService.model] === true
 
     // 2026-08-07: switched from DeviceService.navOk to deviceInfoOk - navOk came from a
     // slow, unnecessary full flash read (see DeviceService's own header comment); a

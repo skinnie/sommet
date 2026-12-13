@@ -88,7 +88,15 @@ const isKailash = (info: AmbitDeviceInfo | null) => info?.model === 'Hoopoe';
 // Traverse (Jabiru) / Traverse Alpha (Loon) - no TrainingProgram region in their 0x0b21 map
 // (confirmed in the real traverse pcaps), so they can't hold planned moves. Used to hide
 // Intervals for them, same as it's already hidden for the Kailash. André, 2026-08-18.
-const isTraverse = (info: AmbitDeviceInfo | null) => info?.model === 'Jabiru' || info?.model === 'Loon';
+// Each model its own entry (desktop HomeViewModel.qml noTrainingProgramModels).
+const NO_TRAINING_PROGRAM_MODELS: Record<string, boolean> = {
+  // Traverse: no TrainingProgram region in the 0x0b21 map of the real traverse pcaps.
+  Jabiru: true,
+  // Traverse Alpha: no TrainingProgram region in the real Alpha's own 0x0b21 map
+  // (SuuntoLink capture, 2026-12-13).
+  Loon: true,
+};
+const isTraverse = (info: AmbitDeviceInfo | null) => !!info?.model && NO_TRAINING_PROGRAM_MODELS[info.model] === true;
 // Ambit 1 / Ambit 2 family (Bluebird / Duck / Colibri / Greentit codenames - openambit
 // device_support.c). These use the LEGACY ambit driver: no SBEM 0x0b21 region map, so no App
 // Zone / Apps region and no guided-workout support at all. Intervals + the Workout Calendar are
