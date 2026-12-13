@@ -91,7 +91,8 @@ WAYPOINT_ALT_PRODUCT_IDS = {
     # Alpha gave SuuntoLink 2026-12-02) has its POI group at 0x53 ending with
     # sml.WayPoint.Altitude (sbem_schema.waypoint_entry). Its firmware file
     # (traversealpha_Loon-fw_2.0.22-72.2.0.sfi) runs the same 2.0.22 program, whose waypoint
-    # check wants 0x336. Not yet seen on an Alpha: no Alpha route or POI write captured.
+    # check wants 0x336. Read on the real Alpha (2026-12-13): its POI list came back in this
+    # layout, Altitude included. Not yet seen on an Alpha: no Alpha route or POI write captured.
     0x002D,
 }
 
