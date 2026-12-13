@@ -442,6 +442,57 @@ Item {
         TapHandler { onTapped: parent.picked() }
         HoverHandler { cursorShape: Qt.PointingHandCursor }
     }
+    // A chart metric switch (Q28 b, Rodger: the old flat pills did not read as buttons). Each one
+    // carries a tick box and a swatch in its line's colour, so it is plain which lines are on
+    // and that several can be on at once. Tab reaches it; Space or Enter toggles it.
+    component MetricToggle: Rectangle {
+        id: mt
+        property bool on: false
+        property string label: ""
+        property color swatch: Theme.primary
+        signal picked()
+        activeFocusOnTab: true
+        width: mtRow.implicitWidth + 22; height: 30; radius: Theme.radiusSmall
+        color: on ? Qt.rgba(swatch.r, swatch.g, swatch.b, Theme.isDark ? 0.22 : 0.14)
+                  : (mtHover.hovered ? Theme.cardNested : Theme.card)
+        border.width: activeFocus ? 2 : 1
+        border.color: activeFocus ? Theme.primary : (on ? swatch : Theme.borderStrong)
+        Accessible.role: Accessible.CheckBox
+        Accessible.name: label
+        Accessible.checkable: true
+        Accessible.checked: on
+        Accessible.onToggleAction: mt.picked()
+        Accessible.onPressAction: mt.picked()
+        Keys.onSpacePressed: mt.picked()
+        Keys.onReturnPressed: mt.picked()
+        Keys.onEnterPressed: mt.picked()
+        Row {
+            id: mtRow
+            anchors.centerIn: parent
+            spacing: 7
+            Rectangle {
+                width: 14; height: 14; radius: 3
+                anchors.verticalCenter: parent.verticalCenter
+                color: mt.on ? mt.swatch : "transparent"
+                border.width: 1.5
+                border.color: mt.on ? mt.swatch : Theme.mutedText
+                Text {
+                    anchors.centerIn: parent
+                    visible: mt.on
+                    text: "\u2713"
+                    color: Theme.isDark ? Theme.background : "#FFFFFF"
+                    font.pixelSize: 11; font.bold: true
+                }
+            }
+            Rectangle { width: 14; height: 3; radius: 1.5; anchors.verticalCenter: parent.verticalCenter
+                        color: mt.swatch; opacity: mt.on ? 1 : 0.45 }
+            Text { anchors.verticalCenter: parent.verticalCenter; text: mt.label
+                   color: mt.on ? Theme.text : Theme.mutedText
+                   font.pixelSize: Theme.fontSizeLabel; font.bold: mt.on }
+        }
+        TapHandler { onTapped: { mt.forceActiveFocus(Qt.MouseFocusReason); mt.picked() } }
+        HoverHandler { id: mtHover; cursorShape: Qt.PointingHandCursor }
+    }
     component ColourRow: Flow {
         spacing: 10
         Row {
@@ -777,13 +828,21 @@ Item {
                         visible: root._hasPlot && !(root.sport === "pool_swim" && root._hasLengths)
                         width: parent.width
                         spacing: Theme.spacingSmall
+                        Text {
+                            width: parent.width
+                            wrapMode: Text.WordWrap
+                            color: Theme.mutedText
+                            font.pixelSize: Theme.fontSizeCaption
+                            text: qsTr("Pick one or more to overlay them on one chart.")
+                        }
                         Flow {
                             width: parent.width
                             spacing: 6
                             Repeater {
                                 model: root._chans
-                                delegate: Seg {
+                                delegate: MetricToggle {
                                     label: modelData.label
+                                    swatch: Theme[modelData.color] !== undefined ? Theme[modelData.color] : Theme.primary
                                     on: !!root.chanOn[modelData.id]
                                     onPicked: {
                                         const on = Object.assign({}, root.chanOn)
