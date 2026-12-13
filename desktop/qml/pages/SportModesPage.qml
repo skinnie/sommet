@@ -188,7 +188,7 @@ PageFlickable {
     // Alpha, 63 elsewhere. Each model its own entry (tools/sport_mode_manage.py _MAX_NAME_BYTES).
     readonly property var maxNameByModel: ({
         "Jabiru": 16,   // Traverse: getMaxNameLength names "Jabiru"
-        // Alpha: name length from SuuntoLink capture 2026-12-13 (pending)
+        // Alpha: 16, seen 2026-12-13 (SuuntoLink 4.1.15 cut a 30-char name to 16)
         "Loon": 16      // Traverse Alpha: getMaxNameLength names "Loon" too
     })
     readonly property int maxModeNameLength:

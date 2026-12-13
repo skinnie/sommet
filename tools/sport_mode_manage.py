@@ -185,7 +185,7 @@ def load_catalogue():
 # sport_mode.js getMaxNameLength: 16 for Traverse and Traverse Alpha, 63 for the rest (ticket 08).
 _MAX_NAME_BYTES = {
     "Jabiru": 16,   # Traverse: SuuntoLink's getMaxNameLength names "Jabiru"
-    # Alpha: name length from SuuntoLink capture 2026-12-13 (pending)
+    # Alpha: 16, seen 2026-12-13 (SuuntoLink 4.1.15 cut a 30-char name to 16)
     "Loon": 16,     # Traverse Alpha: getMaxNameLength names "Loon" too
 }
 _DEFAULT_MAX_NAME_BYTES = 63

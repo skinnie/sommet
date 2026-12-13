@@ -370,7 +370,7 @@ export function variantLimits(variant = SPORT_MODE_ROWS.defaultVariant): Limits 
 // _MAX_NAME_BYTES): 16 on the Traverse and the Traverse Alpha, 63 elsewhere.
 const MAX_NAME_BYTES: Record<string, number> = {
   Jabiru: 16,   // Traverse: getMaxNameLength names "Jabiru"
-  // Alpha: name length from SuuntoLink capture 2026-12-13 (pending)
+  // Alpha: 16, seen 2026-12-13 (SuuntoLink 4.1.15 cut a 30-char name to 16)
   Loon: 16,     // Traverse Alpha: getMaxNameLength names "Loon" too
 };
 function activityDefaults(activityId: number, variant: string): ActivityDefault {
