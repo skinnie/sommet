@@ -523,6 +523,10 @@ VERTICAL_SETTINGS = {
     "button_lock_time_mode": "ButtonLock.TimeMode",                # 0x07
     "button_lock_sport_mode": "ButtonLock.SportMode",              # 0x06
     "tones": "Audio.Mode",                                         # 0x02
+    # On SuuntoLink 4.1.15's Vertical General screen, under Tones, and in every general
+    # write it sent André's Vertical on 2026-12-13 (missing here until then, so Sommet's
+    # general write was 3 bytes short of SuuntoLink's).
+    "vibration": "Vibration.Mode",                                 # 0x03
     "display_dark": "Display.Invert",                              # 0x27
     "backlight_mode": "Display.Backlight.Mode",                    # 0x21
     "backlight_brightness": "Display.Backlight.Brightness",        # 0x22

@@ -456,12 +456,16 @@ function resolveLegs(d: DecodedRegion, legs: (string | number)[]): number[] {
   });
 }
 
+// sport_mode.js supportsAltiBaroProfile(): true only for these (assets/sportmode_rows.json). SuuntoLink's
+// editor shows the alti-baro field only then and otherwise saves 0 (Vertical "Kaka", 2026-12-13 capture).
+export const ALTI_BARO_PROFILE_VARIANTS = ['Bluebird', 'Duck', 'Emu', 'Jabiru', 'Loon'];
+
 function newExerciseMode(name: string, activityId: number, variant: string, modeId: number, accelerometer: boolean, now: number): ExerciseMode {
   const d = activityDefaults(activityId, variant);
   return {
     Displays: [], Rules: [], AppMeta: { Timestamp1: now, Timestamp2: 0 },
     Settings: {
-      Name: name, ActivityID: activityId, UseHw: useHwFor(d, accelerometer), AltiBaroMode: d.altiBaroProfile,
+      Name: name, ActivityID: activityId, UseHw: useHwFor(d, accelerometer), AltiBaroMode: ALTI_BARO_PROFILE_VARIANTS.includes(variant) ? d.altiBaroProfile : 0,
       GpsPowerMode: d.gpsInterval, RecordingInterval: d.recordingInterval, Autolap: 0,
       HrHigh: (NEW_MODE_HR_LIMITS_BY_VARIANT[variant] ?? [0, 0])[0],
       HrLow: (NEW_MODE_HR_LIMITS_BY_VARIANT[variant] ?? [0, 0])[1], HrLimitsUse: 0, AutoStart: 0, AutoPause: 0, AutoScrolling: 0,

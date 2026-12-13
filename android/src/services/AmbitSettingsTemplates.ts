@@ -2131,6 +2131,29 @@ export const VERTICAL_FIELDS: SettingField[] = [
     "screen": "general"
   },
   {
+    "key": "vibration",
+    "entryId": 3,
+    "byteWidth": 1,
+    "kind": "enum",
+    "choices": [
+      {
+        "value": 0,
+        "label": "Buttons off"
+      },
+      {
+        "value": 1,
+        "label": "All on"
+      },
+      {
+        "value": 2,
+        "label": "All off"
+      }
+    ],
+    "label": "Vibration",
+    "control": "radio",
+    "screen": "general"
+  },
+  {
     "key": "display_dark",
     "entryId": 39,
     "byteWidth": 1,
@@ -3497,7 +3520,8 @@ export const WRITE_TEMPLATES: Record<string, Record<string, number[]>> = {
     44,
     21,
     18,
-    19
+    19,
+    3
   ],
   "units": [
     1,
@@ -3662,6 +3686,7 @@ export const KEY_SCREEN: Record<string, Record<string, string | null>> = {
   "button_lock_time_mode": "general",
   "button_lock_sport_mode": "general",
   "tones": "general",
+  "vibration": "general",
   "display_dark": "general",
   "backlight_mode": "general",
   "backlight_brightness": "general",

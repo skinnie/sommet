@@ -316,6 +316,12 @@ def variant_limits(rows, variant=DEFAULT_VARIANT):
     }
 
 
+def supports_alti_baro_profile(rows, variant=DEFAULT_VARIANT):
+    """sport_mode.js supportsAltiBaroProfile(): Peak, Traverse and Alpha yes; Vertical no."""
+    v = rows["variants"].get(variant) or rows["variants"][DEFAULT_VARIANT]
+    return bool(v.get("supportsAltiBaroProfile"))
+
+
 def activity_defaults(rows, activity_id, variant=DEFAULT_VARIANT):
     """SuuntoLink's getActivityDefaults() row for this sport on this watch."""
     per = rows["activityDefaults"].get(variant) or rows["activityDefaults"][DEFAULT_VARIANT]
@@ -409,7 +415,11 @@ def new_exercise_mode(rows, name, activity_id, variant, mode_id, accelerometer, 
             "Name": name,
             "ActivityID": activity_id,
             "UseHw": use_hw_for(d, accelerometer),
-            "AltiBaroMode": d["altiBaroProfile"],
+            # SuuntoLink's editor only shows the alti-baro field when
+            # supportsAltiBaroProfile(variant) is true; otherwise it saves 0 (Vertical,
+            # 2026-12-13 capture).
+            "AltiBaroMode": d["altiBaroProfile"] if supports_alti_baro_profile(rows, variant)
+            else 0,
             "GpsPowerMode": d["gpsInterval"],
             "RecordingInterval": d["recordingInterval"],
             "Autolap": 0,
