@@ -24,8 +24,8 @@ class Fake:
 def main():
     families = {"Ambit3 Peak (Emu)": None, "Emu": None, "Ambit2": None, "": None, None: None,
                 "Kailash (Hoopoe)": "kailash", "Hoopoe": "kailash",
-                "Traverse (Jabiru)": "traverse", "Traverse Alpha (Loon)": "traverse",
-                "Jabiru": "traverse", "Loon": "traverse"}
+                "Traverse (Jabiru)": "traverse", "Traverse Alpha (Loon)": "traverse_alpha",
+                "Jabiru": "traverse", "Loon": "traverse_alpha"}
     for name, family in families.items():
         assert T.clock_family(name) == family, (name, T.clock_family(name))
 
@@ -34,7 +34,7 @@ def main():
     assert ambit.sent == [(0x0302, bytes.fromhex("ea070a19" "28000000")),
                           (0x0300, bytes.fromhex("ea070a191105" "2823"))], ambit.sent
 
-    for family, entry in (("kailash", 0x34), ("traverse", 0x3f)):
+    for family, entry in (("kailash", 0x34), ("traverse", 0x3f), ("traverse_alpha", 0x3f)):
         link = Fake()
         T.set_clock(link, family, NOW)
         ((cmd, payload),) = link.sent

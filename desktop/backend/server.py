@@ -371,9 +371,20 @@ DEMO_DEVICE_PREFIXES = ("Suunto Ambit", "Suunto Traverse", "Kailash")
 DEMO_FIRMWARE = {
     "Emu": ("2.4.17", "70.2.17414"), "Finch": ("2.4.17", "70.2.17414"),
     "Ibisbill": ("2.4.17", "70.2.17414"), "Kaka": ("1.1.22", "72.1.0"),
-    "Hoopoe": ("2.0.5", "72.1.0"), "Jabiru": ("2.0.22", "71.2.0"), "Loon": ("2.0.22", "71.2.0"),
+    "Hoopoe": ("2.0.5", "72.1.0"), "Jabiru": ("2.0.22", "71.2.0"),
+    # Traverse Alpha, its own entry: its own firmware file is Loon-fw_2.0.22-72.2.0 (the one
+    # André's Alpha takes, assets/Firmware/traversealpha_Loon-fw_2.0.22-72.2.0.sfi), not the
+    # Traverse's 71.2.0.
+    "Loon": ("2.0.22", "72.2.0"),
     "Bluebird": ("2.5.7", "69.1.18948"), "Duck": ("2.0.16", "75.3.19201"),
     "Colibri": ("2.0.16", "75.3.19201"), "Greentit": ("2.0.16", "75.3.19201"),
+}
+# Testing mode: sample watches that number POI types in the Traverse's 48 (sample POIs are
+# turned into that list). Each model its own entry, as ambit_format.TRAVERSE_NUMBERED_MODELS.
+DEMO_TRAVERSE_POI_NUMBERED = {
+    "Jabiru",   # Traverse: its 2.0.22 program's 48-type table (tracker ticket 02)
+    "Loon",     # Traverse Alpha: its own firmware file holds the same table; its own picker in
+                # the emulator showed the 48 (2026-11-12). Not yet seen on an Alpha.
 }
 
 
@@ -4341,7 +4352,7 @@ class Handler(BaseHTTPRequestHandler):
         than skipped."""
         if demo_ambit():
             sample = demo_json("pois.json")
-            if DEMO["variant"] in ("Jabiru", "Loon"):
+            if DEMO["variant"] in DEMO_TRAVERSE_POI_NUMBERED:
                 # The sample POIs carry Ambit3 type numbers. A Traverse numbers its types
                 # differently (tools/ambit_format.py), so a sample Traverse shows each one as
                 # the Traverse type with the same icon.

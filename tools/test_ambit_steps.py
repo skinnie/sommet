@@ -99,7 +99,12 @@ def main():
                 "jabiru": ("descr+*+2.0.22",
                            {"query": 0x8B, "steps": 0x105, "timestamp": 0x108, "recovery": None,
                             "daily_activity": None, "weekly_activity": None,
-                            "total_weekly_activity": None})}
+                            "total_weekly_activity": None}),
+                # the Traverse Alpha from its own list (2026-12-02), not the Traverse's
+                "loon": ("descr+FROM-FIRMWARE-Loon+2.0.22",
+                         {"query": 0x8B, "steps": 0x105, "timestamp": 0x108, "recovery": None,
+                          "daily_activity": None, "weekly_activity": None,
+                          "total_weekly_activity": None})}
     ts = (here.parent / "android" / "src" / "services" / "AmbitSteps.ts").read_text()
     android = {}
     consts = dict(re.findall(r"const (\w+_IDS): StepsIds = (\{[^}]*\})", ts))
@@ -129,7 +134,8 @@ def main():
               and mine.get("steps") == want["steps"] and mine.get("timestamp") == want["timestamp"]
               and mine.get("recovery") == want["recovery"]
               and mine.get("weekly") == want["weekly_activity"])
-    check("loon = jabiru on android", android.get("loon") == android.get("jabiru"))
+    check("loon has its own android entry", "TRAVERSE_ALPHA_IDS" in consts
+          and re.search(r"\n  loon: TRAVERSE_ALPHA_IDS", ts) is not None)
     check("sport and run = peak on android",
           android.get("finch") == android.get("emu") == android.get("ibisbill"))
 

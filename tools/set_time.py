@@ -70,6 +70,12 @@ KAILASH_TIME_ENTRY_ID = 0x34  # sml.DeviceSettings.Time.TimeISO8601 (Kailash sch
 # byte-exact in the real traverseoldfirmwaretonew capture - the id changed across the firmware
 # update. The Traverse ACKs but ignores the legacy 0x0300/0x0302 pair, same as the Kailash.
 TRAVERSE_TIME_ENTRY_ID = 0x3f
+# Traverse Alpha (Loon): its own entry. Its own settings list (fw 2.0.22, the one André's Alpha
+# gave SuuntoLink on 2026-12-02 = assets/descr+FROM-FIRMWARE-Loon+2.0.22) has
+# sml.DeviceSettings.Time.TimeISO8601 at 0x3f, and its firmware file
+# (assets/Firmware/traversealpha_Loon-fw_2.0.22-72.2.0.sfi) has the Traverse 2.0.22 program
+# byte for byte (only the header differs). Not yet seen on an Alpha: no Alpha clock capture.
+TRAVERSE_ALPHA_TIME_ENTRY_ID = 0x3f
 
 
 def build_date_payload(dt):
@@ -109,11 +115,14 @@ def build_sbem_time_push(dt, entry_id):
 def clock_family(name):
     """Which clock command a watch takes, from its USB product name ("Kailash (Hoopoe)") or a
     Bluetooth hello's model codename ("Hoopoe"): "kailash" or "traverse" (the 0x1201 push,
-    each with its own entry id), else None (the date + time pair, every Ambit)."""
+    each with its own entry id; "traverse_alpha" for the Alpha), else None (the date + time
+    pair, every Ambit)."""
     name = name or ""
     if "Kailash" in name or name == "Hoopoe":
         return "kailash"
-    if "Traverse" in name or name in ("Jabiru", "Loon"):
+    if "Traverse Alpha" in name or name == "Loon":
+        return "traverse_alpha"
+    if "Traverse" in name or name == "Jabiru":
         return "traverse"
     return None
 
@@ -131,6 +140,9 @@ def set_clock(link, family, now=None, quiet=True):
     elif family == "traverse":
         link.command(CMD_KAILASH_TIME_PUSH, build_sbem_time_push(now, TRAVERSE_TIME_ENTRY_ID),
                      quiet=quiet)
+    elif family == "traverse_alpha":
+        link.command(CMD_KAILASH_TIME_PUSH,
+                     build_sbem_time_push(now, TRAVERSE_ALPHA_TIME_ENTRY_ID), quiet=quiet)
     else:
         link.command(CMD_DATE, build_date_payload(now), quiet=quiet)
         link.command(CMD_TIME, build_time_payload(now), quiet=quiet)

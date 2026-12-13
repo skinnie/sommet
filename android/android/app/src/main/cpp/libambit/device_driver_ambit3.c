@@ -195,7 +195,9 @@ static enum ambit3_fw_gen get_ambit3_fw_gen(ambit_device_info_t *device_info)
         }
         break;
       case 0x2b: // Traverse
-      case 0x2d: // Traverse Alpha
+      case 0x2d: // Traverse Alpha, its own entry: its firmware file Loon-72.2.0 is 2.0.22, the
+                 // same program as the Traverse's (only the header differs), so the same
+                 // generation thresholds; the Alpha 2.0.22 list has the POI entry at 0x53.
         for (size_t i = 0; i < sizeof (traverse_gen) / sizeof ((traverse_gen)[0]) && (iter = &traverse_gen[i]); i++) {
             if (libambit_fw_version_number(iter->fw_version) <= libambit_fw_version_number(device_info->fw_version))
                 return iter->gen;
@@ -1118,10 +1120,13 @@ static int date_time_set(ambit_object_t *object, struct tm *tm)
     if (object->device_info.model != NULL) {
         if (strcmp(object->device_info.model, "Hoopoe") == 0)
             return kailash_time_sync(object, tm);
-        // Loon (Traverse Alpha) runs the same watch program as Jabiru, byte for byte
-        // (2.0.22 firmware files, issue #25).
-        if (strcmp(object->device_info.model, "Jabiru") == 0
-                || strcmp(object->device_info.model, "Loon") == 0)
+        if (strcmp(object->device_info.model, "Jabiru") == 0)
+            return traverse_time_sync(object, tm);
+        // Loon (Traverse Alpha), its own entry: its own settings list
+        // (descr+FROM-FIRMWARE-Loon+2.0.22) has Time.TimeISO8601 at 0x3f, and its firmware file
+        // (Loon-72.2.0, 2.0.22) runs the Traverse program byte for byte (issue #25). Not yet
+        // seen on an Alpha: no Alpha clock capture (tools/set_time.py TRAVERSE_ALPHA_TIME_ENTRY_ID).
+        if (strcmp(object->device_info.model, "Loon") == 0)
             return traverse_time_sync(object, tm);
     }
     return libambit_device_driver_date_time_set(object, tm);

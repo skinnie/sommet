@@ -130,11 +130,23 @@ export function poiTypeBetween(id: number | null | undefined, from: PoiTypeList,
   return TRAVERSE_TO_AMBIT_POI_TYPE[id] ?? plain;
 }
 
+/** Which POI type list each model numbers its POIs in, by the name the watch gives itself.
+ *  Each model its own entry (ambit_format.py TRAVERSE_NUMBERED_MODELS). */
+export const POI_TYPE_LIST_BY_MODEL: Record<string, PoiTypeList> = {
+  // Traverse: its 2.0.22 program's 48-type table at 0x7A144 (tracker ticket 02).
+  jabiru: 'traverse',
+  // Traverse Alpha, its own entry: its firmware file (traversealpha_Loon-fw_2.0.22-72.2.0.sfi)
+  // holds the same program, table included; the emulated Alpha's own picker showed the 48
+  // (2026-11-12); its user guide lists the hunting/fishing icons. Not yet seen on an Alpha: no
+  // POI read from a real Alpha with a hunting/fishing type.
+  loon: 'traverse',
+};
+
 /** True for a Traverse or Traverse Alpha, by the name the watch gives itself ("Jabiru", "Loon")
- *  or the product name. */
+ *  or the product name ("Suunto Traverse", "Suunto Traverse Alpha"). */
 export function isTraverseWatch(model: string | null | undefined): boolean {
   const m = (model || '').toLowerCase();
-  return m === 'jabiru' || m === 'loon' || m.includes('traverse');
+  return POI_TYPE_LIST_BY_MODEL[m] === 'traverse' || m.includes('traverse');
 }
 
 /** The types the Add-a-POI picker offers for this watch. */

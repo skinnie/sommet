@@ -50,7 +50,9 @@ in the watch's own schema descriptor (ids_from_schema), and only without a descr
     model, firmware          query  steps (30 x u32)  timestamp  recovery  weekly kcal
     Peak/Sport/Run 2.4.17    0x97   0x12e             0x130      0x92      0x94
     Ambit3 Vertical 1.1.22   0x96   0x13a             0x13c      0x8f      0x91
-    Traverse/Alpha 2.0.22    0x8b   0x105             0x108      -         -
+    Traverse 2.0.22          0x8b   0x105             0x108      -         -
+    Traverse Alpha 2.0.22    0x8b   0x105             0x108      -         -
+      (its own list, descr+FROM-FIRMWARE-Loon+2.0.22; not yet read from a real Alpha)
 
 The Traverse keeps the same 30 daily counts but no ActivityTracking (no Activity display).
 The Kailash keeps no DeviceHistory steps (its step samples are in sml.TimelinePart) and the

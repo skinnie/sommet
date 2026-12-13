@@ -40,7 +40,8 @@ ThemedDialog {
     property var existingNames: []
     // SuuntoLink's create list instead of the catalogue minus the multisport sports (Ambit1/2).
     property bool suuntoLinkList: false
-    // SuuntoLink's getMaxNameLength for the connected watch (16 on the Ambit1/2 and Traverse).
+    // SuuntoLink's getMaxNameLength for the connected watch (16 on the Ambit1/2, Traverse and
+    // Traverse Alpha).
     property int maxNameLength: 63
 
     readonly property int dialogWidth: 420

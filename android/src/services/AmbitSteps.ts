@@ -40,6 +40,10 @@ export interface StepsIds {
 }
 const PEAK_IDS: StepsIds = { query: 0x97, steps: 0x12e, timestamp: 0x130, recovery: 0x92, weekly: 0x94 };
 const TRAVERSE_IDS: StepsIds = { query: 0x8b, steps: 0x105, timestamp: 0x108 };
+// Traverse Alpha, its own entry: looked up by name in its own settings list
+// (descr+FROM-FIRMWARE-Loon+2.0.22, = the list André's Alpha gave SuuntoLink 2026-12-02). Same
+// numbers as the Traverse; not yet read from a real Alpha.
+const TRAVERSE_ALPHA_IDS: StepsIds = { query: 0x8b, steps: 0x105, timestamp: 0x108 };
 export const STEPS_IDS: Record<string, StepsIds> = {
   emu: PEAK_IDS,                                               // Ambit3 Peak 2.4.17
   finch: PEAK_IDS,                                             // Ambit3 Sport 2.4.17
@@ -48,7 +52,7 @@ export const STEPS_IDS: Record<string, StepsIds> = {
           ascent: { totalTime: 0x12d, total: 0x12e, days: 0x131, year: 0x132,
                     since: 0x133, sinceTotal: 0x134, sinceDays: 0x137, sinceMonths: 0x138 } },
   jabiru: TRAVERSE_IDS,                                        // Traverse 2.0.22
-  loon: TRAVERSE_IDS,                                          // Traverse Alpha 2.0.22 (same program)
+  loon: TRAVERSE_ALPHA_IDS,                                    // Traverse Alpha 2.0.22 (its own list)
 };
 
 /** The ids for the watch the device info names (codename or name), or null for a watch with
@@ -57,6 +61,7 @@ export const STEPS_IDS: Record<string, StepsIds> = {
 export function stepsIdsFor(modelText: string): StepsIds | null {
   const m = modelText.toLowerCase();
   for (const code of Object.keys(STEPS_IDS)) if (m.includes(code)) return STEPS_IDS[code];
+  if (m.includes('traverse alpha')) return TRAVERSE_ALPHA_IDS;
   if (m.includes('traverse')) return TRAVERSE_IDS;
   if (m.includes('vertical')) return STEPS_IDS.kaka;
   if (m.includes('ambit3')) return PEAK_IDS;

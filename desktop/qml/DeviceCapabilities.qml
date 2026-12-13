@@ -75,7 +75,18 @@ QtObject {
     // others draw the Ambit icon of their kind, as on the watch. Listed as the picker shows them:
     // the plain type first, then by name. tools/test_poi_types_parity.py compares both lists
     // with ambit_format.py and with the Android copy (android/src/services/PoiTypes.ts).
-    readonly property bool traversePoiTypes: DeviceService.model === "Jabiru" || DeviceService.model === "Loon"
+    // Each model its own entry (ambit_format.py TRAVERSE_NUMBERED_MODELS, Android PoiTypes.ts
+    // POI_TYPE_LIST_BY_MODEL).
+    readonly property var poiTypeListByModel: ({
+        // Traverse: its 2.0.22 program's 48-type table at 0x7A144 (tracker ticket 02).
+        "Jabiru": "traverse",
+        // Traverse Alpha, its own entry: its firmware file (Loon-72.2.0, 2.0.22) holds the same
+        // program, table included; the emulated Alpha's own picker showed the 48 (2026-11-12);
+        // its user guide lists the hunting/fishing icons. Not yet seen on an Alpha: no POI read
+        // from a real Alpha with a hunting/fishing type.
+        "Loon": "traverse"
+    })
+    readonly property bool traversePoiTypes: poiTypeListByModel[DeviceService.model] === "traverse"
     readonly property var ambitPoiTypes: [
         { id: 0, name: qsTr("Building"), set: "general", glyph: "\uea40" },
         { id: 1, name: qsTr("Cave"), set: "general", glyph: "\uf6e7" },

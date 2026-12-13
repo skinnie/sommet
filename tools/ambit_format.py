@@ -84,7 +84,16 @@ WAYPOINT_HEADER_MAGIC = 0x0334
 # 0x36-byte records, where the Peak's (FUN_0002d558, 2.4.17) wants 0x334 and walks 0x34.
 WAYPOINT_SIZE = 52
 WAYPOINT_SIZE_ALT = 54
-WAYPOINT_ALT_PRODUCT_IDS = {0x002B, 0x002D}   # Traverse, Traverse Alpha
+WAYPOINT_ALT_PRODUCT_IDS = {
+    0x002B,   # Traverse (Jabiru): SuuntoLink's converter + its 2.0.22 program (above).
+    # Traverse Alpha (Loon), its own entry: SuuntoLink's converter names "Loon" itself, and the
+    # Alpha's own settings list (assets/descr+FROM-FIRMWARE-Loon+2.0.22, = the list André's
+    # Alpha gave SuuntoLink 2026-12-02) has its POI group at 0x53 ending with
+    # sml.WayPoint.Altitude (sbem_schema.waypoint_entry). Its firmware file
+    # (traversealpha_Loon-fw_2.0.22-72.2.0.sfi) runs the same 2.0.22 program, whose waypoint
+    # check wants 0x336. Not yet seen on an Alpha: no Alpha route or POI write captured.
+    0x002D,
+}
 
 
 def waypoint_size_for_magic(magic):
@@ -220,7 +229,16 @@ AMBIT_TO_TRAVERSE_WAYPOINT_TYPE = {
 # Watches by the name they give themselves, grouped by the POI type numbers they use. The
 # Ambit1/2 store the older Movescount numbers, which are the Traverse's 0 to 31 (openambit's
 # movescount_waypoint_type list equals the Traverse table there; an Ambit2 was seen with 26).
-TRAVERSE_NUMBERED_MODELS = {"Jabiru", "Loon", "Bluebird", "Duck", "Colibri", "Greentit"}
+TRAVERSE_NUMBERED_MODELS = {
+    "Jabiru",   # Traverse: its 2.0.22 program's 48-type table at 0x7A144 (tracker ticket 02).
+    # Traverse Alpha, its own entry: its firmware file (traversealpha_Loon-fw_2.0.22-72.2.0.sfi)
+    # holds the same program, table at 0x7A144 included; the emulated Alpha's own "POI type"
+    # picker showed the 48 in that order (2026-11-12); its user guide's "POI icons" list
+    # (assets/manuals/Suunto_TraverseAlpha_UserGuide_EN.pdf) has the hunting/fishing icons.
+    # Not yet seen on an Alpha: no POI read from a real Alpha with a hunting/fishing type.
+    "Loon",
+    "Bluebird", "Duck", "Colibri", "Greentit",   # Ambit1/2: openambit's Movescount numbers
+}
 
 
 def waypoint_type_between(type_id, from_model, to_model):

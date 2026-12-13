@@ -363,9 +363,16 @@ export function variantLimits(variant = SPORT_MODE_ROWS.defaultVariant): Limits 
     maxSportModes: v.maxSportModes, maxMultisportModes: v.maxMultisportModes,
     supportsMultisportModes: v.supportsMultisportModes,
     minLegs: SPORT_MODE_ROWS.limits.minMultisportLegs, maxLegs: SPORT_MODE_ROWS.limits.maxMultisportLegs,
-    maxNameLength: variant === 'Jabiru' || variant === 'Loon' ? 16 : 63, // getMaxNameLength (ticket 08)
+    maxNameLength: MAX_NAME_BYTES[variant] ?? 63, // getMaxNameLength (ticket 08)
   };
 }
+// SuuntoLink's getMaxNameLength, each model its own entry (tools/sport_mode_manage.py
+// _MAX_NAME_BYTES): 16 on the Traverse and the Traverse Alpha, 63 elsewhere.
+const MAX_NAME_BYTES: Record<string, number> = {
+  Jabiru: 16,   // Traverse: getMaxNameLength names "Jabiru"
+  // Alpha: name length from SuuntoLink capture 2026-12-13 (pending)
+  Loon: 16,     // Traverse Alpha: getMaxNameLength names "Loon" too
+};
 function activityDefaults(activityId: number, variant: string): ActivityDefault {
   const per = SPORT_MODE_ROWS.activityDefaults[variant] || SPORT_MODE_ROWS.activityDefaults[SPORT_MODE_ROWS.defaultVariant];
   const d = per[String(activityId)];

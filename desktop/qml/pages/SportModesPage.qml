@@ -184,10 +184,16 @@ PageFlickable {
     }
     readonly property int deviceMaxMultisport:
         caps.maxMultisportModes !== undefined ? caps.maxMultisportModes : 0
-    // SuuntoLink's getMaxNameLength: 16 on the Ambit1/2 family and the Traverse, 63 elsewhere.
+    // SuuntoLink's getMaxNameLength: 16 on the Ambit1/2 family, the Traverse and the Traverse
+    // Alpha, 63 elsewhere. Each model its own entry (tools/sport_mode_manage.py _MAX_NAME_BYTES).
+    readonly property var maxNameByModel: ({
+        "Jabiru": 16,   // Traverse: getMaxNameLength names "Jabiru"
+        // Alpha: name length from SuuntoLink capture 2026-12-13 (pending)
+        "Loon": 16      // Traverse Alpha: getMaxNameLength names "Loon" too
+    })
     readonly property int maxModeNameLength:
-        (DeviceCapabilities.supportsLegacySportModeManage || DeviceService.model === "Jabiru"
-         || DeviceService.model === "Loon") ? 16 : 63
+        DeviceCapabilities.supportsLegacySportModeManage ? 16
+        : (maxNameByModel[DeviceService.model] !== undefined ? maxNameByModel[DeviceService.model] : 63)
 
     // The modes a new multisport may use, as SuuntoLink's leg picker lists them (ui/
     // sport_mode_editor.js showSelectSportMode): those with a menu entry of their own and those
