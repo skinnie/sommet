@@ -1146,6 +1146,22 @@ PageFlickable {
                                 }
                                 color: Theme.mutedText; font.pixelSize: Theme.fontSizeCaption
                             }
+                            Text {
+                                // The device's own manual, like the watch card's "View guide (EN)"
+                                // (André, 2026-11-05). Magene's guide holds every language.
+                                readonly property bool isBryton: root.activeBike !== null
+                                    && (root.activeBike.kind === "bryton" || root.activeBike.kind === "brytonble")
+                                readonly property bool isMagene: root.activeBike !== null && root.activeBike.kind === "c406"
+                                visible: isBryton || isMagene
+                                text: isMagene ? qsTr("View guide") : qsTr("View guide (EN)")
+                                color: Theme.primary
+                                font.pixelSize: Theme.fontSizeCaption
+                                font.underline: true
+                                TapHandler {
+                                    onTapped: Qt.openUrlExternally(parent.isMagene ? HomeViewModel.mageneManualUrl
+                                                                                   : HomeViewModel.brytonManualUrl)
+                                }
+                            }
                         }
                     }
                     Row {

@@ -60,7 +60,7 @@ import { isRacePlanEnabled } from '../services/race/raceApi';
 import { APP_VERSION } from '../config/version';
 import { useDemo } from '../config/DemoContext';
 import { useExperimental } from '../config/ExperimentalContext';
-import { manualUrlFor, garminManualUrlFor } from '../config/manuals';
+import { manualUrlFor, garminManualUrlFor, BRYTON_AERO60_MANUAL_URL, MAGENE_C406_MANUAL_URL } from '../config/manuals';
 import { t, fmtDate as fmtDateShared } from '../i18n';
 import Icon from '../components/ui/Icon';
 import { ActionTile, Badge, Button, StatusLine, StatusChip, StatusNote } from '../components/ui/primitives';
@@ -1513,6 +1513,11 @@ export default function HomeScreen() {
             <StatusChip label={t.homeDeviceConnectedStatus} tone="success" />
           </View>
           <Text style={[styles.deviceSub, v3MutedStyle]}>GPS settings and Workouts are in the menu.</Text>
+          {/* The device's own manual, like the watch card (André, 2026-11-05). */}
+          <TouchableOpacity style={styles.timeSyncRow} onPress={() => Linking.openURL(BRYTON_AERO60_MANUAL_URL)}>
+            <Icon name="info" size={14} color={theme.primary} />
+            <Text style={[styles.timeSyncText, { color: theme.primary }]}>{t.homeManualLink}</Text>
+          </TouchableOpacity>
           {brytonSync && (
             <StatusNote
               tone={brytonSync.phase === 'error' ? 'error'
@@ -1562,6 +1567,11 @@ export default function HomeScreen() {
                  mageneStatus.firmware ? `Firmware ${mageneStatus.firmware}` : null].filter(Boolean).join(' · ') || 'Bluetooth'
               : 'Bluetooth · wake it to connect'}
           </Text>
+          {/* Magene's guide holds every language, so no "(EN)" (André, 2026-11-05). */}
+          <TouchableOpacity style={styles.timeSyncRow} onPress={() => Linking.openURL(MAGENE_C406_MANUAL_URL)}>
+            <Icon name="info" size={14} color={theme.primary} />
+            <Text style={[styles.timeSyncText, { color: theme.primary }]}>{t.homeManualLinkAnyLang}</Text>
+          </TouchableOpacity>
           {mageneSync && mageneBusy === 'rides' && (
             <StatusNote tone="working" text={mageneSync.phase === 'writing' && mageneSync.total > 0
                 ? `Importing ${mageneSync.current}/${mageneSync.total}…`

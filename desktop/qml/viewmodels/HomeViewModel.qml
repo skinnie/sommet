@@ -206,6 +206,11 @@ QtObject {
             ? "https://www8.garmin.com/manuals/webhelp/eTrex22x-32x/EN-US/eTrex_22x_32x_OM_EN-US.pdf"
             : "https://www8.garmin.com/manuals/webhelp/eTrex_10_20x_30x/EN-US/eTrex_10_20_20x_30_30x_OM_EN-US.pdf"
 
+    // Bike computers' manuals (André, 2026-11-05), also listed in `manualslinks`. Bryton
+    // publishes the Aero 60 guide in English; Magene's C406 Pro guide holds all languages.
+    readonly property string brytonManualUrl: "https://www.brytonsport.com/download/Manual/UM/Aero60/Aero60_EN_UM_20191122.pdf"
+    readonly property string mageneManualUrl: "https://support.magene.com/hc/en-us/article_attachments/26245811997209"
+
     readonly property string batteryText:
         DeviceService.deviceInfoOk && DeviceService.batteryPercent >= 0
             ? qsTr("%1%").arg(DeviceService.batteryPercent)

@@ -36,3 +36,8 @@ const ETREX_10_20_30_URL = 'https://www8.garmin.com/manuals/webhelp/eTrex_10_20x
 export function garminManualUrlFor(model: string | undefined | null): string {
   return model && /22x|32x/i.test(model) ? ETREX_22X_32X_URL : ETREX_10_20_30_URL;
 }
+
+// Bike computers (André, 2026-11-05), same links as desktop's HomeViewModel.qml and
+// `manualslinks`. Bryton's Aero 60 guide is English; Magene's C406 Pro guide holds all languages.
+export const BRYTON_AERO60_MANUAL_URL = 'https://www.brytonsport.com/download/Manual/UM/Aero60/Aero60_EN_UM_20191122.pdf';
+export const MAGENE_C406_MANUAL_URL = 'https://support.magene.com/hc/en-us/article_attachments/26245811997209';
