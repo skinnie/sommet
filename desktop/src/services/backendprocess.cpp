@@ -47,9 +47,21 @@ QString bundledBackendPath()
 // localhost returns immediately, so this does not stall startup in the common (free) case.
 bool backendPortInUse()
 {
+    // A bare TCP connect is not proof: on macOS (GitHub #28, reproduced on a clean macOS 15
+    // runner 2026-12-15) waitForConnected() reported success with nothing listening, so the app
+    // "reused" a helper that did not exist and never started its own - "Backend not running"
+    // forever. Count it as in use only when something answers an HTTP request on the port.
     QTcpSocket probe;
     probe.connectToHost(QHostAddress(QHostAddress::LocalHost), kBackendPort);
-    return probe.waitForConnected(300);
+    if (!probe.waitForConnected(300) || probe.state() != QAbstractSocket::ConnectedState)
+        return false;
+    probe.write("GET /api/health HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n");
+    if (!probe.waitForBytesWritten(500))
+        return false;
+    QByteArray reply;
+    while (reply.size() < 12 && probe.waitForReadyRead(1500))
+        reply += probe.readAll();
+    return reply.startsWith("HTTP/");
 }
 
 void launchHelper(QObject *parent, const QString &path, int attempt)
