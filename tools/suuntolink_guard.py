@@ -44,7 +44,7 @@ def _run(cmd, timeout=5):
 
 def _mac_pids():
     # Exact process name of the Electron main process; its helpers are "Suuntolink Helper ...".
-    rc, out = _run(["pgrep", "-x", "Suuntolink"])
+    rc, out = _run(["pgrep", "-ix", "suuntolink"])
     return [int(x) for x in out.split()] if rc == 0 else []
 
 
@@ -90,8 +90,23 @@ def _win_autostart():
         return []
 
 
+def warn_on_open(st):
+    """Whether the app's on-open banner shows: only while SuuntoLink is RUNNING. André,
+    2026-12-15: "the suunto link advisor is annoying, do it only if suunto link is open" (a Mac
+    user, GitHub #28, also got it with SuuntoLink closed, since it is merely installed there).
+    Installed but closed takes nothing from the watch. On Linux SuuntoLink doesn't exist, so it
+    shows only for a running Wine Suuntolink.exe. The firmware-flash note is separate: always."""
+    return bool(st.get("running"))
+
+
 def status():
-    """{platform, installed, running, pids, installPath, autoLaunch: [...]}"""
+    """{platform, installed, running, warnOnOpen, pids, installPath, autoLaunch: [...]}"""
+    st = _status()
+    st["warnOnOpen"] = warn_on_open(st)
+    return st
+
+
+def _status():
     if sys.platform == "darwin":
         path = next((p for p in MAC_APP_PATHS if os.path.isdir(p)), None)
         agents = sorted(os.path.basename(p)[:-len(".plist")] for g in MAC_AGENT_GLOBS for p in glob.glob(g))

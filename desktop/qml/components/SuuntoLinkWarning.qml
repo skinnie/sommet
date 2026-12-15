@@ -7,8 +7,9 @@ import SommetUi
 // killed a real firmware flash at 23.7% (old GitHub #14). Status comes from the backend
 // (tools/suuntolink_guard.py via /api/suuntolink/status); "Quit SuuntoLink" closes it.
 //
-//   context: "app"   - banner on app open: shown only when SuuntoLink is installed; closable
-//                      for this session.
+//   context: "app"   - banner on app open: shown only while SuuntoLink is RUNNING (status
+//                      warnOnOpen; André 2026-12-15: installed-but-closed was just noise);
+//                      closable for this session.
 //   context: "flash" - in every firmware-flash confirmation: always shown, with the live status.
 Rectangle {
     id: root
@@ -20,7 +21,7 @@ Rectangle {
     readonly property bool _running: st.running === true
     readonly property bool _installed: st.installed === true
 
-    visible: context === "flash" || (!dismissed && _installed)
+    visible: context === "flash" || (!dismissed && st.warnOnOpen === true)
     implicitHeight: col.implicitHeight + Theme.spacingMedium * 2
     radius: Theme.radiusSmall
     color: Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, _running ? 0.22 : 0.12)

@@ -383,8 +383,8 @@ ApplicationWindow {
             color: Theme.surface
             Behavior on color { ColorAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
-            // SuuntoLink warning on app open (André, 2026-09-28): only when it is installed
-            // (Mac/Windows), closable for the session; pushes the page down, never covers it.
+            // SuuntoLink warning on app open (André, 2026-09-28): only while it is running
+            // (2026-12-15), closable for the session; pushes the page down, never covers it.
             SuuntoLinkWarning {
                 id: suuntoLinkBanner
                 context: "app"
