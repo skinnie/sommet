@@ -1,7 +1,11 @@
 #include "backendprocess.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDebug>
+#include <QFile>
+#include <QStandardPaths>
+#include <QTextStream>
 #include <QDir>
 #include <QFileInfo>
 #include <QHostAddress>
@@ -9,14 +13,35 @@
 #include <QProcessEnvironment>
 #include <QStringList>
 #include <QTcpSocket>
+#include <QElapsedTimer>
 #include <QTimer>
 
 namespace {
+
+// The helper's story ("[backend] ..."), in the console and in Sommet's own log (sommet.log, the
+// file Settings opens), so a user can send it: a Mac app started from Finder has no console
+// (GitHub #28).
+void note(const QString &line, bool warning = false)
+{
+    if (warning)
+        qWarning().noquote() << line;
+    else
+        qInfo().noquote() << line;
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(dir);
+    QFile file(dir + QStringLiteral("/sommet.log"));
+    if (!file.open(QIODevice::Append | QIODevice::Text))
+        return;
+    QTextStream(&file) << QDateTime::currentDateTime().toString(Qt::ISODate) << ' ' << line << '\n';
+}
 
 // The port the helper serves on - must match server.py and the QML front-end (127.0.0.1:8766).
 constexpr quint16 kBackendPort = 8766;
 // Cap on automatic restarts, so a helper that crashes on every launch can't spin forever.
 constexpr int kMaxRestarts = 5;
+// A helper that ran at least this long before it stopped was working: its stop doesn't count
+// toward the cap above.
+constexpr qint64 kHealthyRunMs = 60 * 1000;
 
 // Set true once the app is genuinely shutting down, so the supervisor below tells our own
 // deliberate terminate() apart from a real crash and doesn't respawn a helper into a dying app.
@@ -126,31 +151,44 @@ void launchHelper(QObject *parent, const QString &path, int attempt)
     // Say in the app's log what happened to the helper. Without these lines a Mac user's
     // "Backend not running" (GitHub #28) left no trace of whether it started, failed to start
     // or kept crashing.
-    QObject::connect(proc, &QProcess::started, proc, [proc, attempt]() {
-        qInfo().noquote() << "[backend] helper started, pid" << proc->processId()
-                          << "attempt" << attempt + 1;
+    // How long this helper ran. A helper that worked for a while before it stopped is not the
+    // "crashes on every launch" case the cap is for: its restart counts as a fresh first
+    // attempt. Without this, five stops spread over a long session (a Mac user's big download,
+    // GitHub #28, 2026-12-15) used up the cap and the app stayed on "Backend not running".
+    auto *ranFor = new QElapsedTimer;
+    QObject::connect(proc, &QObject::destroyed, proc, [ranFor]() { delete ranFor; });
+    QObject::connect(proc, &QProcess::started, proc, [proc, attempt, ranFor]() {
+        ranFor->start();
+        note(QStringLiteral("[backend] helper started, pid %1 attempt %2")
+                 .arg(proc->processId()).arg(attempt + 1));
     });
     QObject::connect(proc, &QProcess::errorOccurred, proc, [proc](QProcess::ProcessError err) {
-        qWarning().noquote() << "[backend] helper error" << int(err) << proc->errorString();
+        note(QStringLiteral("[backend] helper error %1 %2").arg(int(err)).arg(proc->errorString()),
+             true);
     });
     QObject::connect(proc, &QProcess::finished, proc,
-                     [parent, path, attempt](int code, QProcess::ExitStatus status) {
+                     [parent, path, attempt, ranFor](int code, QProcess::ExitStatus status) {
+        const qint64 ranMs = ranFor->isValid() ? ranFor->elapsed() : 0;
         if (!g_appQuitting)
-            qWarning().noquote() << "[backend] helper exited, code" << code
-                                 << (status == QProcess::CrashExit ? "(crashed)" : "");
+            note(QStringLiteral("[backend] helper exited, code %1%2 after %3 s")
+                     .arg(code)
+                     .arg(status == QProcess::CrashExit ? QStringLiteral(" (crashed)") : QString())
+                     .arg(ranMs / 1000), true);
         if (g_appQuitting) {
             return;  // deliberate shutdown, not a crash
         }
         if (backendPortInUse()) {
             return;  // a sibling/orphan backend is serving; use it instead of respawning
         }
-        if (attempt + 1 >= kMaxRestarts) {
-            qWarning() << "[backend] helper failed" << kMaxRestarts << "times; giving up";
+        const int used = ranMs >= kHealthyRunMs ? 0 : attempt;
+        if (used + 1 >= kMaxRestarts) {
+            note(QStringLiteral("[backend] helper failed %1 times; giving up").arg(kMaxRestarts),
+                 true);
             return;  // repeated crashes - stop trying rather than loop forever
         }
         // Small linear backoff so a crash-loop can't hammer the CPU.
-        QTimer::singleShot(1000 * (attempt + 1), parent, [parent, path, attempt]() {
-            launchHelper(parent, path, attempt + 1);
+        QTimer::singleShot(1000 * (used + 1), parent, [parent, path, used]() {
+            launchHelper(parent, path, used + 1);
         });
     });
 
@@ -162,7 +200,8 @@ void launchHelper(QObject *parent, const QString &path, int attempt)
 void BackendProcess::startIfBundled(QObject *parent)
 {
     const QString path = QFileInfo(bundledBackendPath()).absoluteFilePath();
-    qInfo().noquote() << "[backend] helper path" << path << "exists" << QFileInfo::exists(path);
+    note(QStringLiteral("[backend] helper path %1 exists %2")
+             .arg(path, QFileInfo::exists(path) ? QStringLiteral("yes") : QStringLiteral("no")));
     if (!QFileInfo::exists(path)) {
         // Dev build (plain `cmake --build`): no helper was bundled. run-desktop.sh starts the
         // Python backend instead, so there is nothing to do here. This is the normal path when
@@ -184,7 +223,7 @@ void BackendProcess::startIfBundled(QObject *parent)
     // and leave the app looking backend-less. This is the exact wedge behind the original
     // "backend not running" report: a stale helper held the port and every relaunch died on it.
     if (backendPortInUse()) {
-        qInfo() << "[backend] port 8766 already answers; using that helper";
+        note(QStringLiteral("[backend] port 8766 already answers; using that helper"));
         return;
     }
 
