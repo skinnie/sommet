@@ -62,6 +62,8 @@ import { useDemo } from '../config/DemoContext';
 import { useExperimental } from '../config/ExperimentalContext';
 import { manualUrlFor, garminManualUrlFor, BRYTON_AERO60_MANUAL_URL, MAGENE_C406_MANUAL_URL } from '../config/manuals';
 import { t, fmtDate as fmtDateShared } from '../i18n';
+import { ForgetWatchModal } from '../components/ForgetWatchModal';
+import { forgetOneWatch } from '../services/ForgetWatch';
 import Icon from '../components/ui/Icon';
 import { ActionTile, Badge, Button, StatusLine, StatusChip, StatusNote } from '../components/ui/primitives';
 // v3.0 UI port (2026-08-09, "go all the way to the new theming") - the whole screen (not
@@ -335,42 +337,30 @@ export default function HomeScreen() {
     else handleBleConnectRef.current();
   };
 
-  // "Forget Bluetooth device" (desktop parity, André 2026-11-23). One paired watch: straight to
-  // the question; several: a list first.
+  // "Forget Bluetooth device" (desktop parity, André 2026-11-23; in-page sheet and always next to
+  // Pair, 2026-12-15: the tablet showed no Forget when Android listed no paired watch). Removes
+  // only the chosen watch's pairing (ForgetWatch.ts); the others stay paired.
   const [forgetMenuOpen, setForgetMenuOpen] = useState(false);
-  const forgetWatch = async (w: BondedWatch) => {
-    const name = watchPillName(w.name);
-    try {
-      await forgetBondedWatch(w.address);
-      if (connectedBleAddress === w.address) {
-        setBleConnected(false);
-        bleConnectedRef.current = false;
-        autoReconnectRef.current = false;
-        setBleTransportActive(false);
-        setConnectedBleAddress(null);
-        setConnectError(t.homeForgetWatchDone(name));
-        setPhase('connect-error');
-      } else {
-        Alert.alert(t.homeForgetWatchBtn, t.homeForgetWatchDone(name));
-      }
-    } catch (e: any) {
-      if (e?.code === 'NOT_PAIRED') Alert.alert(t.homeForgetWatchBtn, e.message);
-      else Alert.alert(t.homeForgetWatchBtn, t.homeForgetWatchFailed, [
-        { text: t.cancel, style: 'cancel' },
-        { text: t.homeForgetWatchSettings, onPress: () => { Linking.sendIntent('android.settings.BLUETOOTH_SETTINGS').catch(() => {}); } },
-      ]);
+  const loadPairedWatches = useCallback(async () => {
+    const list = await listBondedWatches();
+    setBondedWatches(list);
+    return list;
+  }, []);
+  const forgetWatch = useCallback(async (w: BondedWatch) => {
+    const r = await forgetOneWatch(w, connectedBleAddress, { forget: forgetBondedWatch, list: listBondedWatches });
+    setBondedWatches(r.remaining);
+    if (r.dropLink) {
+      setBleConnected(false);
+      bleConnectedRef.current = false;
+      autoReconnectRef.current = false;
+      setBleTransportActive(false);
+      setConnectedBleAddress(null);
+      setConnectError(t.homeForgetWatchDone(watchPillName(w.name)));
+      setPhase('connect-error');
     }
-    listBondedWatches().then(setBondedWatches).catch(() => {});
-  };
-  const askForgetWatch = (w: BondedWatch) => Alert.alert(
-    t.homeForgetWatchBtn, t.homeForgetWatchConfirm(watchPillName(w.name)),
-    [{ text: t.cancel, style: 'cancel' },
-     { text: t.homeForgetWatchPill, style: 'destructive', onPress: () => { forgetWatch(w); } }],
-  );
-  const openForget = () => {
-    if (bondedWatches.length === 1) askForgetWatch(bondedWatches[0]);
-    else setForgetMenuOpen(true);
-  };
+    return r;
+  }, [connectedBleAddress]);
+  const openForget = () => setForgetMenuOpen(true);
 
   // Bryton rides over USB (desktop parity: its card has Sync rides like every bike computer).
   const [brytonSync, setBrytonSync] = useState<BrytonRideSync | null>(null);
@@ -1441,9 +1431,7 @@ export default function HomeScreen() {
                 ))}
                 <Button label={t.homeBleConnectBtn} busy={mageneBusy === 'scan'} onPress={openPairing}
                   disabled={mageneBusy === 'scan'} variant="text" grow={false} />
-                {bondedWatches.length > 0 && (
-                  <Button label={t.homeForgetWatchBtn} onPress={openForget} variant="text" grow={false} />
-                )}
+                <Button label={t.homeForgetWatchBtn} onPress={openForget} variant="text" grow={false} />
               </View>
             )}
           </Card>
@@ -1551,11 +1539,11 @@ export default function HomeScreen() {
             visible: isMageneAvailable() && expFeatures.magene, disabled: !!mageneBusy },
         ]}
       />
-      <ActionMenu
+      <ForgetWatchModal
         visible={forgetMenuOpen}
-        title={t.homeForgetWatchBtn}
+        load={loadPairedWatches}
+        forget={forgetWatch}
         onClose={() => setForgetMenuOpen(false)}
-        items={bondedWatches.map(w => ({ label: watchPillName(w.name), onPress: () => askForgetWatch(w) }))}
       />
       {mageneOn && (
         <Card style={[roomy ? styles.deviceCardRoomy : styles.deviceCardCol, styles.deviceCardInner]}>
@@ -1636,7 +1624,7 @@ export default function HomeScreen() {
                 {t.homePairWatchPill}
               </Text>
             </TouchableOpacity>
-            {bondedWatches.length > 0 && (
+            {(
               <TouchableOpacity
                 key="__forget"
                 onPress={openForget}
