@@ -9,11 +9,14 @@ on:
       tag:
         description: "Release tag whose Sommet-macos.dmg to test"
         default: "v0.2.69"
+      runner:
+        description: "GitHub Mac to test on (macos-14, macos-15, macos-latest; macos-15-intel = Intel)"
+        default: "macos-latest"
 permissions:
   contents: read
 jobs:
   smoke:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner }}
     steps:
       - name: Download and mount the release .dmg
         env:
@@ -46,13 +49,14 @@ jobs:
           done
           echo "--- /api/health"; cat health.json || true
           echo; echo "--- /api/devices"; curl -s -m 10 http://127.0.0.1:8766/api/devices || true
+          echo; echo "--- /api/device"; curl -s -m 10 http://127.0.0.1:8766/api/device | head -c 600 || true
           echo; echo "--- helper log (last 80 lines)"; tail -80 helper.log
           kill $PID 2>/dev/null || true
           test $ok = 1
-      - name: Start the whole app (no screen) and see if its helper comes up
+      - name: Start the whole app (Mac runners have a desktop session) and see if its helper comes up
         if: always()
         run: |
-          QT_QPA_PLATFORM=offscreen "$RUNNER_TEMP/Sommet.app/Contents/MacOS/Sommet" > app.log 2>&1 &
+          "$RUNNER_TEMP/Sommet.app/Contents/MacOS/Sommet" > app.log 2>&1 &
           APP=$!
           for i in $(seq 1 90); do
             if curl -s -m 2 http://127.0.0.1:8766/api/health >/dev/null; then echo "app's helper answered after ~${i}s"; break; fi
