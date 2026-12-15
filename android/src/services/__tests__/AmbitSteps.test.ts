@@ -6,6 +6,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 jest.mock('../../native/AmbitUsbModule', () => ({ getDeviceInfo: jest.fn(), readObjectRaw: jest.fn() }));
 import { bytesToBase64 } from '../Base64';
 import {
+  decodeKailashSteps,
   decodeWatchSteps, loadWatchActivity, loadWatchRecovery, loadWatchSteps, mergeWatchActivity,
   mergeWatchSteps, weekActivity, weekSteps,
 } from '../AmbitSteps';
@@ -238,5 +239,40 @@ describe('Vertical ascent history', () => {
   });
   it('gives a Peak reply no ascent', () => {
     expect(decodeWatchSteps(reply(counts))!.ascent).toBeUndefined();
+  });
+});
+
+describe('Kailash steps (TimelinePart samples, tools/kailash_steps.py)', () => {
+  const enc = (t: string) => Array.from(t, c => c.charCodeAt(0));
+  const sample = (text: string, n: number) =>
+    [...enc(text), 0, n & 0xff, (n >>> 8) & 0xff, (n >>> 16) & 0xff, (n >>> 24) & 0xff];
+  const group = (data: number[]) => data.length < 0xff
+    ? [0x8e, data.length, ...data]
+    : [0x8e, 0xff, data.length & 0xff, (data.length >> 8) & 0xff, 0, 0, ...data];
+  const reply = (data: number[], cursor = 0) => bytesToBase64(new Uint8Array([
+    cursor & 0xff, (cursor >> 8) & 0xff, 0, 0, 1, 0, ...enc('SBEM0102'), ...group(data)]));
+  const at = (ymd: string) => new Date(`${ymd}T12:00:00`);
+
+  test("today alone: André's Kailash right after its GPS fix (USB, 2026-11-26, 15 steps)", () => {
+    expect(decodeKailashSteps(reply(sample('2026-11-26T21:03:09+00:00', 15)), at('2026-11-26')))
+      .toEqual([{ date: '2026-11-26', steps: 15, today: true }]);
+  });
+
+  test('30 stored days then today: only today is kept (stored days have wrong dates)', () => {
+    const data: number[] = [];
+    for (let i = 0; i < 30; i++) data.push(...sample(`2026-11-${String(i + 1).padStart(2, '0')}T23:59:59+00:00`, i === 3 ? 0xffffffff : 1000 + i));
+    data.push(...sample('2026-12-15T10:20:00+00:00', 4321));
+    expect(decodeKailashSteps(reply(data), at('2026-12-15')))
+      .toEqual([{ date: '2026-12-15', steps: 4321, today: true }]);
+  });
+
+  test('a watch clock more than a day off (2015 after a flat battery) is refused', () => {
+    expect(decodeKailashSteps(reply(sample('2015-11-12T08:00:00+00:00', 15)), at('2026-12-15'))).toBeNull();
+    expect(decodeKailashSteps(reply(sample('2026-12-14T23:50:00+00:00', 15)), at('2026-12-15'))).not.toBeNull();
+  });
+
+  test('no count today stores nothing; a reply on several pages is not guessed', () => {
+    expect(decodeKailashSteps(reply(sample('2026-12-15T10:20:00+00:00', 0xffffffff)), at('2026-12-15'))).toEqual([]);
+    expect(decodeKailashSteps(reply(sample('2026-12-15T10:20:00+00:00', 5), 0x2000), at('2026-12-15'))).toBeNull();
   });
 });

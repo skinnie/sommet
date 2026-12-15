@@ -20,6 +20,7 @@ import { DeviceProvider, DeviceInfo } from './DeviceProvider';
 import { SyncProgressEvent } from '../../native/AmbitUsbModule';
 import { decodeTrackLogToActivities, KAILASH_TRACKLOG_BASE, KAILASH_TRACKLOG_SIZE } from '../KailashTrackLogReader';
 import { decodeDeviceHistory, KailashSession } from '../KailashHistoryReader';
+import { syncWatchSteps } from '../AmbitSteps';
 
 export class KailashDeviceProvider implements DeviceProvider {
   readonly deviceName = 'Suunto Kailash';
@@ -71,6 +72,11 @@ export class KailashDeviceProvider implements DeviceProvider {
     // fetching phase with no progress events (it starts current/total at 0 and only updates
     // them if an event actually fires).
     return () => {};
+  }
+
+  // Today's step count (TimelinePart samples, AmbitSteps.decodeKailashSteps).
+  syncDailySteps(): Promise<number> {
+    return syncWatchSteps();
   }
 
   // libambit sends the Kailash its own clock push (0x1201 ISO 8601), see date_time_set().

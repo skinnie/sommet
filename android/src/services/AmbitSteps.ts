@@ -56,7 +56,7 @@ export const STEPS_IDS: Record<string, StepsIds> = {
 };
 
 /** The ids for the watch the device info names (codename or name), or null for a watch with
- *  no daily steps (Kailash, Ambit1/2) or one not known. An "Ambit3" with no codename gets the
+ *  no DeviceHistory steps (Kailash: decodeKailashSteps; Ambit1/2: none) or one not known. An "Ambit3" with no codename gets the
  *  Peak's, as before; a firmware with another numbering is refused by the layout check. */
 export function stepsIdsFor(modelText: string): StepsIds | null {
   const m = modelText.toLowerCase();
@@ -409,17 +409,67 @@ export function weekSteps(series: Array<{ date: string; steps?: number }>, now =
   return { days, total, max };
 }
 
+// The Kailash keeps its steps as sml.TimelinePart samples, not in DeviceHistory (tools/
+// kailash_steps.py, Kailash 2.0.5): query 0x91, sample group 0x8e = [ISO time text NUL][u32
+// StepCount], 0xFFFFFFFF = no count. Up to 30 stored days, then today's count so far, last.
+// The stored days carry wrong dates on 29 days in 30 (sommet-builds/kailash-steps-re/
+// FINDINGS.md), so only today's count is used: each sync stores it, and a day's last sync
+// keeps that day's total. Same as the desktop's /api/watch/steps for a Kailash.
+export const KAILASH_STEPS_IDS = { query: 0x91, samples: 0x8e };
+
+function ymdLocal(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** Today's count from the raw Kailash 0x1200 TimelinePart reply: [] when the watch has no
+ *  count today, null when the reply is not this layout or the watch's clock is more than a day
+ *  away from the tablet's (a Kailash with no GPS fix since its battery ran out reads 2015). */
+export function decodeKailashSteps(b64: string, now = new Date()): StepsDay[] | null {
+  const b = base64ToBytes(b64);
+  const at = findMagic(b);
+  if (at < 6) return null;
+  if (u32(b, at - 6) !== 0) return null;          // continues on another page: not this layout
+  const found: Array<[string, number | null]> = [];
+  for (const [id, s, e] of sbemEntries(b, at)) {
+    if (id !== KAILASH_STEPS_IDS.samples) continue;
+    let off = s;
+    while (off < e) {
+      let end = off;
+      while (end < e && b[end] !== 0) end++;
+      if (end + 5 > e) return null;               // a sample cut short
+      const n = u32(b, end + 1);
+      found.push([String.fromCharCode(...Array.from(b.subarray(off, end))), n === NO_COUNT ? null : n]);
+      off = end + 5;
+    }
+  }
+  if (found.length < 1 || found.length > DAYS + 1) return null;
+  const [time, steps] = found[found.length - 1];
+  const m = /^(\d{4}-\d{2}-\d{2})T/.exec(time);
+  if (!m) return null;
+  const pcToday = ymdLocal(now);
+  if (Math.abs(Date.parse(m[1]) - Date.parse(pcToday)) > 86400000) return null;
+  return steps === null ? [] : [{ date: m[1], steps, today: true }];
+}
+
 /** Reads the connected watch's daily steps and stores them. Returns how many days were read,
  *  0 for a watch without them. Best-effort: never throws, so a sync never fails because of it. */
 export async function syncWatchSteps(): Promise<number> {
   try {
     const info = await getDeviceInfo();
-    const ids = stepsIdsFor(`${info?.model ?? ''} ${info?.name ?? ''}`);
-    if (!ids) return 0;                     // Kailash, Ambit1/2: no daily steps to read
-    const decoded = decodeWatchSteps(await readObjectRaw(ids.query), ids);
-    if (!decoded) return 0;
+    const modelText = `${info?.model ?? ''} ${info?.name ?? ''}`;
     // Each watch's days are kept apart and merged (storeByWatch): its serial names it.
     const watch = String(info?.serial ?? '').trim() || 'watch';
+    if (/hoopoe|kailash/i.test(modelText)) {
+      const days = decodeKailashSteps(await readObjectRaw(KAILASH_STEPS_IDS.query));
+      if (!days) { console.log('[steps] Kailash: no usable count (clock not set or another layout)'); return 0; }
+      if (days.length) await mergeWatchSteps(days, watch);
+      return days.length;
+    }
+    const ids = stepsIdsFor(modelText);
+    if (!ids) return 0;                     // Ambit1/2: no daily steps to read
+    const decoded = decodeWatchSteps(await readObjectRaw(ids.query), ids);
+    if (!decoded) return 0;
     const stepsByWatch = await mergeWatchSteps(decoded.days, watch);
     await mergeWatchActivity(decoded, watch, stepsByWatch);
     // The newest read of a Vertical's ascent wins: it is that watch's own running record.

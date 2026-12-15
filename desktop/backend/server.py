@@ -1169,6 +1169,27 @@ def selected_is_kailash():
     return bool(info) and info.get("model") == "Hoopoe"
 
 
+def kailash_steps_reply(info, pc_today):
+    """tools/kailash_steps.py's result -> the /api/watch/steps shape: {"ok", "days": [today]}.
+    Today's count is dated by the watch's own clock; a clock more than a day away from the PC's
+    (a Kailash that has not had a GPS fix since its battery ran out reads 2015) is refused
+    rather than stored under a wrong day."""
+    if not info.get("ok"):
+        return {"ok": False, "error": info.get("error") or "the Kailash step read failed"}
+    today = info.get("today") or {}
+    try:
+        watch_day = datetime.strptime(str(today.get("date"))[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return {"ok": False, "error": "the Kailash sent no date with today's steps"}
+    if abs((watch_day - pc_today).days) > 1:
+        return {"ok": False, "error": "the Kailash's clock is not set (it reads "
+                f"{watch_day.isoformat()}); its steps are read once it has the right date"}
+    if today.get("steps") is None:
+        return {"ok": True, "days": []}
+    return {"ok": True, "days": [{"date": watch_day.isoformat(), "steps": int(today["steps"]),
+                                  "today": True}]}
+
+
 def linked_is_kailash():
     """True when the watch these requests go to is a Kailash: the Bluetooth one while the link
     is in use (its hello names the model), else the cable's (selected_is_kailash)."""
@@ -6088,8 +6109,9 @@ class Handler(BaseHTTPRequestHandler):
         read-only 0x1200 DeviceHistory query, read off André's Peak over USB 2026-10-18).
         Reply {"ok", "days": [{"date", "steps", "today"}], "timestamp", ...}. Peak, Sport, Run,
         Vertical and Traverse (Alpha): each model's ids by name from its own descriptor
-        (ambit_steps.ids_from_schema). The Ambit1/2 have no step counter; the Kailash keeps its
-        steps as timeline samples, not read yet: both get {"ok": false, "unsupported": true}."""
+        (ambit_steps.ids_from_schema). The Ambit1/2 have no step counter: {"ok": false,
+        "unsupported": true}. The Kailash keeps its steps as timeline samples: today's count only
+        (_send_kailash_steps, tools/kailash_steps.py)."""
         if demo_ambit():
             import datetime as _dt                           # noqa: PLC0415 - module-level name is the class
             today = _dt.date.today()
@@ -6108,12 +6130,14 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 device_pid = None
         device_serial = (query.get("serial", [None])[0] or "").strip() or None
+        if device_pid in KAILASH_PRODUCT_IDS or (device_pid is None and device_serial is None
+                                                 and linked_is_kailash()):
+            self._send_kailash_steps(device_pid, device_serial)
+            return
         if device_pid is None and device_serial is None:
-            if selected_is_kailash() or selected_is_legacy():
+            if selected_is_legacy():
                 self._send_json(200, {"ok": False, "unsupported": True,
-                                      "error": "Sommet doesn't read this watch's steps yet"
-                                      if selected_is_kailash() else
-                                      "this watch has no step counter"})
+                                      "error": "this watch has no step counter"})
                 return
             if use_ble():
                 sys.path.insert(0, str(TOOLS_DIR))
@@ -6135,6 +6159,33 @@ class Handler(BaseHTTPRequestHandler):
                                    "no parseable JSON", "raw_output": out, "stderr": err})
             return
         self._send_json(200 if info.get("ok") else 502, info)
+
+    def _send_kailash_steps(self, device_pid, device_serial):
+        """The Kailash's steps for /api/watch/steps: today's count only (tools/kailash_steps.py).
+        Its 30 stored days carry wrong dates on 29 days in 30, so they are not sent; each sync
+        stores today's count, and a day's last sync keeps that day's total. Same reply shape as
+        the Ambit3's, one day with "today": true."""
+        if use_ble() and device_pid is None and device_serial is None:
+            sys.path.insert(0, str(TOOLS_DIR))
+            import kailash_steps                             # noqa: PLC0415
+            try:
+                ble_bridge.bridge.set_dry_run(False)
+                info = kailash_steps.read_steps(ble_bridge.bridge)
+            except (ble_bridge.BleBridgeError, RuntimeError, TimeoutError, ValueError) as exc:
+                self._send_json(502, {"ok": False, "error": str(exc)})
+                return
+            extra = {"transport": "ble", "device": ble_device_key()}
+        else:
+            code, out, err = run_tool("kailash_steps.py", ["--json"],
+                                      product_id=device_pid, serial=device_serial)
+            info = self._parse_last_json_line(out)
+            if info is None:
+                self._send_json(502, {"ok": False, "error": "kailash_steps.py --json produced "
+                                       "no parseable JSON", "raw_output": out, "stderr": err})
+                return
+            extra = {}
+        reply = kailash_steps_reply(info, datetime.now().date())
+        self._send_json(200 if reply.get("ok") else 502, {**reply, **extra})
 
     def _handle_kailash_tracklog(self):
         """GET /api/kailash/tracklog - Kailash only. Real, read-only flash read of the
