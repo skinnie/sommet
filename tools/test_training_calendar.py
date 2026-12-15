@@ -206,6 +206,21 @@ class AutoStartRules(unittest.TestCase):
         self.assertEqual([r["RuleIdx"] for r in d["exercise_modes"][0]["Rules"]], [1])
         self.assertEqual(d["exercise_modes"][1]["Rules"], [])
 
+    def test_rules_carry_the_card_only_mark_and_it_survives_a_write_and_read(self):
+        # Ticket training-calendar/05: UseRule 2 = "only when started from the card". Stock
+        # firmware reads any non-zero as on, so the mark must not come back as plain True.
+        import custom_modes as cm
+        import custom_modes_write as cmw
+        d = modes(("Running", 3))
+        data = region(("Sunrise", 0), (lbl("2026-10-10"), 1))
+        existing = WI.apps_entries_with_raw_blocks(data)
+        TC.auto_start_rules(d, existing, data, plan("2026-10-10"), self.TODAY, True)
+        self.assertEqual([r["UseRule"] for r in d["exercise_modes"][0]["Rules"]], [cm.CARD_ONLY_RULE])
+        packed = cmw.build_rule(d["exercise_modes"][0]["Rules"][0])
+        self.assertEqual(packed[2:4], b"\x02\x00")
+        self.assertEqual(cm.decode_rule(packed, 0, 6)["UseRule"], cm.CARD_ONLY_RULE)
+        self.assertIs(cm.decode_rule(b"\x01\x00\x01\x00\x00\x00", 0, 6)["UseRule"], True)
+
     def test_unknown_mode_gets_no_rules(self):
         d = modes(("Cycling", 4))
         data = region(("10/10_W10", 1))

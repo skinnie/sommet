@@ -533,6 +533,12 @@ def decode_display(data, offset, length):
     return display
 
 
+# UseRule value for a dated workout rule that must run only when the exercise was started from
+# the "Today" card. The card-only firmware (ticket training-calendar/05) skips such a rule on any
+# other start; stock firmware reads it as plain "on". Emulator-proven 2026-11-12.
+CARD_ONLY_RULE = 2
+
+
 def decode_rule(data, offset, length):
     """One EXERCISE_MODES_RULE: NOT further BXml sub-tags (RULEIDX/USERULE/LOGRULE have no
     entry in BXmlTagMapping or BXmlIdMapping - confirmed absent from both dictionaries in
@@ -552,7 +558,10 @@ def decode_rule(data, offset, length):
     watch. This function is derived from source alone and will raise if fed unexpected bytes
     rather than silently guess."""
     rule_idx, use_rule, log_rule = struct.unpack_from("<HHH", data, offset)
-    out = {"RuleIdx": rule_idx, "UseRule": bool(use_rule), "LogRule": bool(log_rule)}
+    # UseRule is a number on the watch (stock firmware: any non-zero = on). CARD_ONLY_RULE is
+    # Sommet's own mark and must survive a read + write-back, so it is not folded into True.
+    out = {"RuleIdx": rule_idx, "UseRule": use_rule if use_rule == CARD_ONLY_RULE else bool(use_rule),
+           "LogRule": bool(log_rule)}
     if length != 6:
         out["_warning"] = f"expected 6 bytes, tag declared {length}"
     return out

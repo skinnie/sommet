@@ -382,7 +382,7 @@ def auto_start_rules(decoded, existing, new_apps_bytes, plan_entries, today, aut
         room = WI.SPORT_MODE_APP_LIMIT - len(mode.get("Rules") or [])
         chosen = labels[:max(room, 0)]
         mode.setdefault("Rules", []).extend(
-            {"RuleIdx": installed[l], "UseRule": True, "LogRule": False} for l in chosen)
+            {"RuleIdx": installed[l], "UseRule": cm.CARD_ONLY_RULE, "LogRule": False} for l in chosen)
         out.append({"sport": mode["Settings"].get("ActivityID"), "mode": mode["Settings"]["Name"],
                     "workouts": chosen})
     return touched_modes(), out

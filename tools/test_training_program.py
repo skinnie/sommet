@@ -44,6 +44,30 @@ class PlanMoveId(unittest.TestCase):
             TP.plan_move_id(D(2026, 10, 14), 16)
 
 
+class SteppedCardMark(unittest.TestCase):
+    """The mark that tells the card-only firmware a card points at a stepped workout."""
+
+    def test_mark_is_bit_7_of_the_day_offset_and_nothing_else_changes(self):
+        plain = TP.build_training_item(3, 30, 0, "W8", day_offset=5, move_id=7)
+        marked = TP.build_training_item(3, 30, 0, "W8", day_offset=5, move_id=7, stepped=True)
+        self.assertEqual(plain[0], 5)
+        self.assertEqual(marked[0], 5 | TP.STEPPED_CARD_MARK)
+        self.assertEqual(plain[1:], marked[1:])
+
+    def test_plan_item_carries_the_mark(self):
+        items, zones = TP.parse_plan({"items": [
+            {"date": "2026-11-12", "name": "Easy run"},
+            {"date": "2026-11-13", "name": "Intervals", "stepped": True}]})
+        blob = TP.build_plan(items, zones)[1][0][2]
+        first = blob.index(b"Easy run") - 16
+        self.assertEqual(blob[first], 0)
+        self.assertEqual(blob[first + TP.TRAINING_ITEM_SIZE], 1 | TP.STEPPED_CARD_MARK)
+
+    def test_day_offset_past_127_is_refused(self):
+        with self.assertRaises(ValueError):
+            TP.build_training_item(3, 30, 0, "W8", day_offset=128)
+
+
 class FakeWatch:
     """A TrainingProgram region plus the memory-map hash of what was last written to it, as a
     real Ambit3 reports it (0x0b21: the closing hash of the last write, HASH_WRITTEN)."""

@@ -94,8 +94,16 @@ HEADER_SIGNATURE = pack_hr_zones()
 INTENSITY_LEVELS = ("Easy", "Moderate", "Hard", "Very hard", "Maximal")
 
 
+# Bit 7 of an item's day-offset byte. Stock firmware masks the offset with 0x7F and ignores the
+# bit (emulator, stock 2.4.17, 2026-11-12: the card shows, starts and completes as before). The
+# card-only firmware v7 reads it as "this card points at a stepped workout" and skips the card's
+# own target screen (HR band / duration / intensity word) after the sport is chosen. Tracker
+# ticket training-calendar/05.
+STEPPED_CARD_MARK = 0x80
+
+
 def build_training_item(activity_id, duration_minutes, intensity, name,
-                         day_offset=0, completed=False, move_id=0, distance=0):
+                         day_offset=0, completed=False, move_id=0, distance=0, stepped=False):
     """One 40-byte TrainingProgram item. Layout REFINED 2026-08-09 (training_program_andre.md
     Finding 29) from a closer read of TrainingProgramAreaConverter::createBinary/parse in the
     decompiled backend - medium-high confidence, still not byte-verified against a real capture
@@ -136,7 +144,10 @@ def build_training_item(activity_id, duration_minutes, intensity, name,
     name_field = name.encode("utf-8", "replace")[:23]
     name_field = name_field.decode("utf-8", "ignore").encode("utf-8")
     name_field += b"\0" * (23 - len(name_field))
-    item = struct.pack("<BBHIIHB", day_offset & 0xFF, int(completed), activity_id, move_id,
+    if not 0 <= day_offset <= 0x7F:
+        raise ValueError(f"day offset {day_offset} is not 0..127")
+    item = struct.pack("<BBHIIHB", day_offset | (STEPPED_CARD_MARK if stepped else 0),
+                        int(completed), activity_id, move_id,
                         distance, duration_minutes, intensity & 0xFF)  # 15 bytes, off 0..14
     item += b"\0"          # off 15 padding
     item += name_field     # off 16..38
@@ -314,7 +325,8 @@ def build_plan(plan_items, zones, verbose=False):
             int(it.get("activityId", 3)), int(it.get("durationMinutes", 0)),
             int(it.get("intensity", 1)), str(it.get("name", "Move")),
             day_offset=(d - base).days, completed=bool(it.get("completed", False)),
-            move_id=move_id, distance=int(it.get("distance", 0))))
+            move_id=move_id, distance=int(it.get("distance", 0)),
+            stepped=bool(it.get("stepped", False))))
         dates.append(d.isoformat())
     flash, layout = build_training_program(items, base_date=base, hr_zones=zones)
     blob = layout[0][2]

@@ -69,7 +69,11 @@ export interface Settings {
 }
 export interface DispField { Index: number; Type: number; Shortcuts: number[] }
 export interface Display { Template: number; Type: number; Fields: DispField[] }
-export interface Rule { RuleIdx: number; UseRule: boolean; LogRule: boolean }
+// UseRule is a number on the watch (stock firmware: any non-zero = on). CARD_ONLY_RULE (2) is
+// Sommet's mark for "start this workout only from the Today card" (card-only firmware; stock
+// reads it as on). It must survive a read + write-back, so it is not folded into true.
+export const CARD_ONLY_RULE = 2;
+export interface Rule { RuleIdx: number; UseRule: boolean | typeof CARD_ONLY_RULE; LogRule: boolean }
 export interface AppMeta { Timestamp1: number; Timestamp2: number }
 export interface ExerciseMode {
   Settings: Settings; Displays: Display[]; Rules: Rule[]; AppMeta: AppMeta | null;
@@ -192,7 +196,7 @@ function decodeExerciseMode(b: Uint8Array, offset: number, length: number): Exer
       let sc = c; const se = c + t.length;
       while (sc < se) {
         const st = readTag(b, sc); if (!st) break;
-        if (st.tagId === EXERCISE_MODES_RULE) mode.Rules.push({ RuleIdx: u16(b, sc + 4), UseRule: !!u16(b, sc + 6), LogRule: !!u16(b, sc + 8) });
+        if (st.tagId === EXERCISE_MODES_RULE) mode.Rules.push({ RuleIdx: u16(b, sc + 4), UseRule: u16(b, sc + 6) === CARD_ONLY_RULE ? CARD_ONLY_RULE : !!u16(b, sc + 6), LogRule: !!u16(b, sc + 8) });
         sc = sc + 4 + st.length;
       }
     }
@@ -289,7 +293,7 @@ function buildMode(mode: ExerciseMode): number[] {
   }
   if (mode.Rules.length > 0) {
     let rb: number[] = [];
-    for (const r of mode.Rules) { const rr: number[] = []; pushU16(rr, r.RuleIdx); pushU16(rr, r.UseRule ? 1 : 0); pushU16(rr, r.LogRule ? 1 : 0); rb = rb.concat(tag(EXERCISE_MODES_RULE, rr)); }
+    for (const r of mode.Rules) { const rr: number[] = []; pushU16(rr, r.RuleIdx); pushU16(rr, r.UseRule === CARD_ONLY_RULE ? CARD_ONLY_RULE : r.UseRule ? 1 : 0); pushU16(rr, r.LogRule ? 1 : 0); rb = rb.concat(tag(EXERCISE_MODES_RULE, rr)); }
     body = body.concat(tag(EXERCISE_MODES_RULES, rb));
   }
   return tag(EXERCISE_MODES_MODE, body);

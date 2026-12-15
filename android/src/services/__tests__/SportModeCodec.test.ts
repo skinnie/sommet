@@ -8,7 +8,7 @@
 // rules are SuuntoLink's and not ours; it needs no watch and no app build.
 
 import {
-  decode, encodeBody, createSportMode, deleteSportMode, createMultisport, deleteMultisport,
+  decode, encodeBody, CARD_ONLY_RULE, createSportMode, deleteSportMode, createMultisport, deleteMultisport,
   DecodedRegion,
 } from '../SportModeCodec';
 import capture from './sportmode_capture.json';
@@ -73,6 +73,19 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 describe('SportModeCodec', () => {
+  test('a card-only workout rule (UseRule 2) survives a read + write-back', () => {
+    const d = decode(img(0));
+    const mode = d.exercise_modes[0];
+    mode.Rules = [
+      { RuleIdx: 3, UseRule: CARD_ONLY_RULE, LogRule: false },
+      { RuleIdx: 4, UseRule: true, LogRule: false },
+      { RuleIdx: 5, UseRule: false, LogRule: true },
+    ];
+    const back = decode(encodeBody(d)).exercise_modes[0];
+    expect(back.Settings.Name).toBe(mode.Settings.Name);
+    expect(back.Rules).toEqual(mode.Rules);
+  });
+
   test('every capture image re-encodes byte-exact (the safety-rule round-trip)', () => {
     for (let i = 0; i <= 16; i++) {
       const orig = img(i);
