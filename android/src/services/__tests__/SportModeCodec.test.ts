@@ -8,7 +8,7 @@
 // rules are SuuntoLink's and not ours; it needs no watch and no app build.
 
 import {
-  decode, encodeBody, CARD_ONLY_RULE, createSportMode, deleteSportMode, createMultisport, deleteMultisport,
+  decode, encodeBody, CARD_ONLY_RULE, nextSlotOrder, createSportMode, deleteSportMode, createMultisport, deleteMultisport,
   DecodedRegion,
 } from '../SportModeCodec';
 import capture from './sportmode_capture.json';
@@ -73,6 +73,22 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 describe('SportModeCodec', () => {
+  test('a new slot number clears the numbers Suunto Link gives unnumbered slots', () => {
+    const slots = (...o: Array<number | null>) =>
+      o.map((Order, i) => ({ Name: `M${i}`, ActivityID: 3, Exercises: [i], Order, AppMeta: null }));
+    expect(nextSlotOrder(slots(1, 2, 4))).toBe(3);                      // all numbered: lowest free
+    expect(nextSlotOrder(slots(null, null, null, null, null, null, null, 1))).toBe(9); // the Vertical
+    expect(nextSlotOrder(slots(null, 4, null))).toBe(5);
+  });
+
+  test('a slot without a number is written back without one (as the desktop)', () => {
+    const d = decode(img(0));
+    d.sport_modes[0].Order = null;
+    const back = decode(encodeBody(d));
+    expect(back.sport_modes[0].Order).toBeNull();
+    expect(back.sport_modes.slice(1).map(s => s.Order)).toEqual(d.sport_modes.slice(1).map(s => s.Order));
+  });
+
   test('a card-only workout rule (UseRule 2) survives a read + write-back', () => {
     const d = decode(img(0));
     const mode = d.exercise_modes[0];

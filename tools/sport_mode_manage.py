@@ -388,6 +388,20 @@ def users_of(decoded, exercise_index):
             if is_multisport(s) and exercise_index in s["Exercises"]]
 
 
+def _next_slot_order(slots):
+    """The Order of a new sport-mode slot. All slots numbered: SuuntoLink's lowest free (as its
+    own getNextGroupId). Some slot unnumbered (factory modes; André's Vertical 2026-12-13 had
+    one Order, on Crosstrainer): SuuntoLink numbers those 1, 2, 3... by itself when it shows
+    them, so a new 1 or 2 would share a number with one of them, and Edit on one mode would
+    open the other (seen on the watch: Edit on Crosstrainer opened Running). The new slot gets
+    a number above any SuuntoLink can give an unnumbered slot."""
+    used = {s.get("Order") for s in slots if s.get("Order") is not None}
+    n = 1 if all(s.get("Order") is not None for s in slots) else len(slots) + 1
+    while n in used:
+        n += 1
+    return n
+
+
 def _next_free(used):
     """SuuntoLink's getNextModeId/getNextGroupId: the lowest positive integer not in use.
 
@@ -483,7 +497,6 @@ def create_sport_mode(decoded, name, activity_id, rows=None, variant=DEFAULT_VAR
 
     now = int(time.time() if now is None else now)
     mode_ids = {m["Settings"]["CustomModeID"] for m in decoded["exercise_modes"]}
-    orders = {s["Order"] for s in decoded["sport_modes"]}
 
     touch = copy.deepcopy(decoded)
     touch["exercise_modes"].append(new_exercise_mode(
@@ -500,7 +513,7 @@ def create_sport_mode(decoded, name, activity_id, rows=None, variant=DEFAULT_VAR
         "Name": name,
         "ActivityID": activity_id,
         "Exercises": [len(link["exercise_modes"]) - 1],
-        "Order": _next_free(orders),
+        "Order": _next_slot_order(decoded["sport_modes"]),
         "AppMeta": (now + STAMP_GAP_SECONDS + LINK_GAP_SECONDS if link_now is None
                     else int(link_now)),
     })
@@ -583,7 +596,7 @@ def create_multisport(decoded, name, activity_id, legs, rows=None,
         "Name": name,
         "ActivityID": activity_id,
         "Exercises": resolved,
-        "Order": _next_free({s["Order"] for s in out["sport_modes"]}),
+        "Order": _next_slot_order(out["sport_modes"]),
         "AppMeta": now,
     })
     return [out]

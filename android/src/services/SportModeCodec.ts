@@ -303,7 +303,8 @@ function buildSportSlot(slot: SportSlot): number[] {
   let body = tag(SPORT_MODE_SETTING_NAME_LEN64, encodeNamePadded(slot.Name, NAME_SIZE));
   const a: number[] = []; pushU16(a, slot.ActivityID); body = body.concat(tag(SPORT_MODE_ACTIVITY_ID, a));
   for (const ex of slot.Exercises) { const e: number[] = []; pushU16(e, ex); body = body.concat(tag(SPORT_MODE_EXERCISE, e)); }
-  const o: number[] = []; pushU32(o, slot.Order ?? 0); body = body.concat(tag(SPORT_MODE_ORDER, o));
+  // A slot without an Order tag (factory modes) stays without one, as the desktop writes it.
+  if (slot.Order !== null && slot.Order !== undefined) { const o: number[] = []; pushU32(o, slot.Order); body = body.concat(tag(SPORT_MODE_ORDER, o)); }
   if (slot.AppMeta !== null && slot.AppMeta !== undefined) { const m: number[] = []; pushU32(m, slot.AppMeta); body = body.concat(tag(SPORT_MODE_APP_META, m)); }
   return tag(SPORT_MODE, body);
 }
@@ -450,6 +451,16 @@ function usersOf(d: DecodedRegion, exerciseIndex: number): string[] {
   return d.sport_modes.filter(s => isMultisport(s) && s.Exercises.includes(exerciseIndex)).map(s => s.Name);
 }
 function nextFree(used: Set<number>): number { let n = 1; while (used.has(n)) n++; return n; }
+/** The Order of a new sport-mode slot (sport_mode_manage._next_slot_order). All slots numbered:
+ *  the lowest free, as SuuntoLink. Some unnumbered (factory modes): SuuntoLink numbers those
+ *  1, 2, 3... by itself, so a new low number would clash with one (Edit on Crosstrainer opened
+ *  Running on André's Vertical); the new slot gets a number above any it can give them. */
+export function nextSlotOrder(slots: SportSlot[]): number {
+  const used = new Set(slots.filter(s => s.Order !== null && s.Order !== undefined).map(s => s.Order as number));
+  let n = slots.every(s => s.Order !== null && s.Order !== undefined) ? 1 : slots.length + 1;
+  while (used.has(n)) n++;
+  return n;
+}
 function resolveLegs(d: DecodedRegion, legs: (string | number)[]): number[] {
   return legs.map(leg => {
     if (typeof leg === 'number') {
@@ -496,7 +507,6 @@ export function createSportMode(decoded: DecodedRegion, name: string, activityId
 
   const now = Math.floor(opts.now ?? Date.now() / 1000);
   const modeIds = new Set(decoded.exercise_modes.map(m => m.Settings.CustomModeID));
-  const orders = new Set(decoded.sport_modes.map(s => s.Order ?? 0));
 
   const touch = clone(decoded);
   touch.exercise_modes.push(newExerciseMode(name, activityId, variant, nextFree(modeIds), opts.accelerometer ?? false, now));
@@ -509,7 +519,7 @@ export function createSportMode(decoded: DecodedRegion, name: string, activityId
   const link = clone(commit);
   link.sport_modes.push({
     Name: name, ActivityID: activityId, Exercises: [link.exercise_modes.length - 1],
-    Order: nextFree(orders),
+    Order: nextSlotOrder(decoded.sport_modes),
     AppMeta: opts.linkNow !== undefined ? Math.floor(opts.linkNow) : now + STAMP_GAP_SECONDS + LINK_GAP_SECONDS,
   });
   return [touch, commit, link];
@@ -547,7 +557,7 @@ export function createMultisport(decoded: DecodedRegion, name: string, activityI
 
   const now = Math.floor(opts.now ?? Date.now() / 1000);
   const out = clone(decoded);
-  out.sport_modes.push({ Name: name, ActivityID: activityId, Exercises: resolved, Order: nextFree(new Set(out.sport_modes.map(s => s.Order ?? 0))), AppMeta: now });
+  out.sport_modes.push({ Name: name, ActivityID: activityId, Exercises: resolved, Order: nextSlotOrder(out.sport_modes), AppMeta: now });
   return [out];
 }
 
