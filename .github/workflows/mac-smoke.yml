@@ -49,19 +49,37 @@ jobs:
           done
           echo "--- /api/health"; cat health.json || true
           echo; echo "--- /api/devices"; curl -s -m 10 http://127.0.0.1:8766/api/devices || true
-          echo; echo "--- /api/device"; curl -s -m 10 http://127.0.0.1:8766/api/device | head -c 600 || true
+          echo; echo "--- /api/device"; curl -s -m 10 http://127.0.0.1:8766/api/device | head -c 4000 || true
           echo; echo "--- helper log (last 80 lines)"; tail -80 helper.log
           kill $PID 2>/dev/null || true
           test $ok = 1
-      - name: Start the whole app (Mac runners have a desktop session) and see if its helper comes up
-        if: always()
+          echo; echo "--- leftover processes after kill"; ps -ax -o pid,ppid,command | grep -i sommet-backend | grep -v grep || echo none
+
+  # A separate, fresh Mac: the app starts its own helper, as on a user's Mac.
+  app:
+    runs-on: ${{ inputs.runner }}
+    steps:
+      - name: Download, copy to Applications, mark as downloaded
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          "$RUNNER_TEMP/Sommet.app/Contents/MacOS/Sommet" > app.log 2>&1 &
+          gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p Sommet-macos.dmg
+          sw_vers
+          hdiutil attach Sommet-macos.dmg -nobrowse -mountpoint /Volumes/Sommet
+          cp -R /Volumes/Sommet/Sommet.app /Applications/
+          xattr -w -r com.apple.quarantine "0081;00000000;Safari;" /Applications/Sommet.app || true
+      - name: Start the app and watch its helper for 90 s
+        run: |
+          lsof -nP -iTCP:8766 || echo "port 8766 free before start"
+          /Applications/Sommet.app/Contents/MacOS/Sommet > app.log 2>&1 &
           APP=$!
           for i in $(seq 1 90); do
             if curl -s -m 2 http://127.0.0.1:8766/api/health >/dev/null; then echo "app's helper answered after ~${i}s"; break; fi
+            if [ $((i % 15)) = 0 ]; then echo "t=${i}s"; ps -ax -o pid,ppid,stat,etime,command | grep -i -E "sommet" | grep -v grep; lsof -nP -iTCP:8766 || true; fi
             sleep 1
           done
-          echo "--- app log (last 80 lines)"; tail -80 app.log
-          ps -ax -o pid,command | grep -i sommet | grep -v grep || true
+          echo "--- app log (last 120 lines)"; tail -120 app.log
+          echo "--- crash reports"; ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i sommet | head
+          f=$(ls -t ~/Library/Logs/DiagnosticReports/*ommet* 2>/dev/null | head -1); [ -n "$f" ] && head -60 "$f" || true
+          echo "--- system log about the helper"; log show --last 3m --style compact --predicate 'eventMessage CONTAINS[c] "sommet-backend" OR process == "syspolicyd" OR process == "amfid"' 2>/dev/null | grep -i -E "sommet|deny|reject|quarantin" | tail -40 || true
           kill $APP 2>/dev/null || true
