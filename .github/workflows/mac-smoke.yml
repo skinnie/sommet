@@ -1,0 +1,63 @@
+# Starts the published macOS build's helper on a clean GitHub Mac and reports whether it
+# answers, and how fast. Run by hand (Actions -> mac-smoke -> Run workflow) when a Mac user
+# reports "Backend not running" (GitHub #28, 2026-12-15). No watch is attached here, so this
+# checks the helper starts and can load its USB library, not the watch link itself.
+name: mac-smoke
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose Sommet-macos.dmg to test"
+        default: "v0.2.69"
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: macos-latest
+    steps:
+      - name: Download and mount the release .dmg
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p Sommet-macos.dmg
+          uname -m; sw_vers; spctl --status || true
+          hdiutil attach Sommet-macos.dmg -nobrowse -mountpoint /Volumes/Sommet
+          ls /Volumes/Sommet
+      - name: What the helper is built for
+        run: |
+          B=/Volumes/Sommet/Sommet.app/Contents/Resources/backend
+          ls -la "$B"
+          file "$B/sommet-backend" "$B/libhidapi.dylib" /Volumes/Sommet/Sommet.app/Contents/MacOS/Sommet
+          codesign -dv "$B/sommet-backend" 2>&1 | head -5 || true
+          plutil -p /Volumes/Sommet/Sommet.app/Contents/Info.plist | grep -i -E "Minimum|Version" || true
+      - name: Start the helper like the app does and time the first answer
+        run: |
+          cp -R /Volumes/Sommet/Sommet.app "$RUNNER_TEMP/"
+          B="$RUNNER_TEMP/Sommet.app/Contents/Resources/backend"
+          # Mimic a browser download: quarantine flag on the whole app, as a user's copy has.
+          xattr -w -r com.apple.quarantine "0081;00000000;Safari;" "$RUNNER_TEMP/Sommet.app" || true
+          DYLD_LIBRARY_PATH="$B" "$B/sommet-backend" > helper.log 2>&1 &
+          PID=$!
+          ok=0
+          for i in $(seq 1 120); do
+            if curl -s -m 2 http://127.0.0.1:8766/api/health > health.json; then ok=1; echo "answered after ~${i}s"; break; fi
+            if ! kill -0 $PID 2>/dev/null; then echo "helper EXITED before answering"; wait $PID; echo "exit code $?"; break; fi
+            sleep 1
+          done
+          echo "--- /api/health"; cat health.json || true
+          echo; echo "--- /api/devices"; curl -s -m 10 http://127.0.0.1:8766/api/devices || true
+          echo; echo "--- helper log (last 80 lines)"; tail -80 helper.log
+          kill $PID 2>/dev/null || true
+          test $ok = 1
+      - name: Start the whole app (no screen) and see if its helper comes up
+        if: always()
+        run: |
+          QT_QPA_PLATFORM=offscreen "$RUNNER_TEMP/Sommet.app/Contents/MacOS/Sommet" > app.log 2>&1 &
+          APP=$!
+          for i in $(seq 1 90); do
+            if curl -s -m 2 http://127.0.0.1:8766/api/health >/dev/null; then echo "app's helper answered after ~${i}s"; break; fi
+            sleep 1
+          done
+          echo "--- app log (last 80 lines)"; tail -80 app.log
+          ps -ax -o pid,command | grep -i sommet | grep -v grep || true
+          kill $APP 2>/dev/null || true
