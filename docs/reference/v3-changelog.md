@@ -7,6 +7,32 @@ they land, on the way to what André/Vincent have been calling "V3": wireless sy
 
 ---
 
+## 2026-12-15: 0.2.70 in short: what to know before you update
+
+1. **Mac: the watch helper starts again** (GitHub #28). The Mac app wrongly believed its watch
+   helper was already running, so it never started it and showed "Backend not running". It now
+   checks that the helper really answers. Checked on clean macOS 15 and 26 machines; not yet
+   seen with a watch on a real Mac. The app's log now says whether the helper started, failed
+   or crashed.
+2. **Desktop: no false "Backend not running" in the first seconds** while the helper starts.
+3. **Bluetooth moves:** a lost reply no longer ends the whole download (GitHub #27); moves read
+   over Bluetooth get app names and app-output charts, as cable moves do.
+4. **Forgetting one watch no longer unpairs the others,** and the Windows hint no longer says to
+   turn Bluetooth off and on.
+5. **Traverse Alpha** has its own entry everywhere it used to be grouped with the Traverse:
+   16-letter sport mode names (seen in SuuntoLink on the real Alpha), its own displays and HR
+   limits for a new sport mode. **Vertical:** a new sport mode gets the right settings.
+6. **Sport modes** are listed by name, as SuuntoLink does; the screen-limit notice names the
+   watch's own limit.
+7. **Steps:** a day is the sum of every watch worn that day.
+8. **Weight:** the whole history can come in from a Garmin data export.
+9. **Home:** manual links for the Bryton Aero 60 and Magene C406.
+10. **Charts:** Suunto App outputs logged by the watch show as charts, named after their apps.
+11. **Not yet seen on a real watch:** the Mac fix with a watch plugged in; the Alpha and Vertical
+    new-sport-mode settings.
+
+---
+
 ## 2026-12-03: 0.2.69 in short: what to know before you update
 
 Every change since 0.2.68 is listed in the sections below. Before you update:
