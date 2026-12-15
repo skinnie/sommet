@@ -151,6 +151,17 @@ export async function writePlannedMoves(
     for (let i = 0; i < blob.length; i++) if (back[i] !== blob[i]) {
       onState({ phase: 'error', error: 'TrainingProgram read back different bytes than written.' }); return false;
     }
+    // The watch shows the cards only with its "use training program" flag on (off on André's
+    // Vertical, 2026-12-15). The cards are written either way; a flag failure is only logged.
+    try {
+      // Loaded here, not at the top: AmbitSettingsService pulls in storage modules that
+      // IntervalsService's own users (and their tests) don't otherwise need.
+      const { ensurePlansSourceOn } = await import('./AmbitSettingsService');
+      const flag = await ensurePlansSourceOn();
+      if (!flag.ok) console.warn('[plans] could not turn training program on:', flag.error);
+    } catch (e: any) {
+      console.warn('[plans] could not turn training program on:', e?.message ?? e);
+    }
     onState({ phase: 'done' });
     return true;
   } catch (e: any) {

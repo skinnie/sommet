@@ -372,6 +372,24 @@ def write_and_verify(link, flash, layout):
     return None
 
 
+def _plans_on(link, args):
+    """After a real card write: make sure the watch shows cards at all (its "use training
+    program" flag on - settings_write.ensure_plans_source). {} on a dry run or when it was
+    already on; never fails the card write, it only reports."""
+    if not args.write:
+        return {}
+    from settings_write import ensure_plans_source
+    try:
+        res = ensure_plans_source(link)
+    except Exception as exc:  # the cards are written; a flag problem must not hide that
+        res = {"ok": False, "changed": False, "error": str(exc)}
+    if res.get("changed") or not res.get("ok"):
+        print(f"  training program on the watch: {'turned on' if res.get('ok') else 'NOT turned on'}"
+              + (f" ({res.get('error')})" if res.get("error") else ""))
+        return {"plansSourceTurnedOn": bool(res.get("ok")), "plansSourceError": res.get("error")}
+    return {}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--name", default="Test", help="the workout's name (up to 23 characters)")
@@ -468,13 +486,13 @@ def main():
         flash, layout, info = build_plan(plan_items, plan_zones, verbose=True)
         if args.write and watch_holds(link, "TrainingProgram", layout[0][1], layout[0][2]):
             print("  already up to date: the watch holds exactly this plan - nothing written")
-            emit_json(True, written=False, unchanged=True, **info)
+            emit_json(True, written=False, unchanged=True, **info, **_plans_on(link, args))
             return 0
         send_plan(link, flash, layout, commit=False)
         total = sum(len(payload) for _, payload, _ in link.sent)
         print(f"\n{len(link.sent)} messages, {total} payload bytes"
               + ("" if args.write else " — nothing was emitted"))
-        emit_json(True, **info)
+        emit_json(True, **info, **_plans_on(link, args))
         return 0
 
     if args.clear:

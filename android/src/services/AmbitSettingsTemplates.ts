@@ -4735,6 +4735,83 @@ export const BOOL_ENTRIES: Record<string, number[]> = {
 ]
 };
 
+/** The "use training program" flag (Sports.Plans.Source) per device: hidden from the settings
+ *  page, used only by the card write to turn it on so the watch shows the cards. */
+export const PLANS_SOURCE_FIELDS: Record<string, SettingField | null> = {
+  "ambit3": {
+  "key": "plans_source",
+  "entryId": 44,
+  "byteWidth": 1,
+  "kind": "enum",
+  "choices": [
+    {
+      "value": 0,
+      "label": "Off"
+    },
+    {
+      "value": 1,
+      "label": "Manual"
+    }
+  ],
+  "label": "Use training program",
+  "control": "radio"
+},
+  "traverse": {
+  "key": "plans_source",
+  "entryId": 48,
+  "byteWidth": 1,
+  "kind": "enum",
+  "choices": [
+    {
+      "value": 0,
+      "label": "Off"
+    },
+    {
+      "value": 1,
+      "label": "Manual"
+    }
+  ],
+  "label": "Use training program",
+  "control": "radio"
+},
+  "traverse_alpha": {
+  "key": "plans_source",
+  "entryId": 48,
+  "byteWidth": 1,
+  "kind": "enum",
+  "choices": [
+    {
+      "value": 0,
+      "label": "Off"
+    },
+    {
+      "value": 1,
+      "label": "Manual"
+    }
+  ],
+  "label": "Use training program",
+  "control": "radio"
+},
+  "vertical": {
+  "key": "plans_source",
+  "entryId": 44,
+  "byteWidth": 1,
+  "kind": "enum",
+  "choices": [
+    {
+      "value": 0,
+      "label": "Off"
+    },
+    {
+      "value": 1,
+      "label": "Manual"
+    }
+  ],
+  "label": "Use training program",
+  "control": "radio"
+}
+};
+
 /** The seven unit fields the watch owns while units_mode is Metric or Imperial - shown but not
  *  editable then (only "Advanced" frees them), the same rule settings_write.py enforces. */
 export const MODE_OWNED_UNITS: string[] = [

@@ -167,6 +167,15 @@ def device_tables(device, product_id):
     if device == "kailash":
         return {"fields": fields}
 
+    # The hidden flag on its own, for the card write only (it turns the flag on so the watch
+    # shows the cards - settings_write.ensure_plans_source; André's Vertical, 2026-12-15).
+    plans_field = None
+    if "plans_source" in table:
+        try:
+            plans_field = field_meta(schema, "plans_source", table["plans_source"], product_id)
+        except KeyError:
+            plans_field = None
+
     # Ambit3-family write plumbing: per-screen ordered entry ids, key->screen, enum value sets.
     screens = {}
     for name, template in S.write_templates(product_id).items():
@@ -182,7 +191,7 @@ def device_tables(device, product_id):
         elif field.base == "bool":
             bools.append(eid)
     return {"fields": fields, "writeTemplates": screens, "keyScreen": key_screen,
-            "enumValues": enums, "boolEntries": sorted(bools)}
+            "enumValues": enums, "boolEntries": sorted(bools), "plansSource": plans_field}
 
 
 def main():
@@ -254,6 +263,15 @@ export const BOOL_ENTRIES: Record<string, number[]> = {{
   "traverse": {js(traverse["boolEntries"])},
   "traverse_alpha": {js(traverse_alpha["boolEntries"])},
   "vertical": {js(vertical["boolEntries"])}
+}};
+
+/** The "use training program" flag (Sports.Plans.Source) per device: hidden from the settings
+ *  page, used only by the card write to turn it on so the watch shows the cards. */
+export const PLANS_SOURCE_FIELDS: Record<string, SettingField | null> = {{
+  "ambit3": {js(ambit3["plansSource"])},
+  "traverse": {js(traverse["plansSource"])},
+  "traverse_alpha": {js(traverse_alpha["plansSource"])},
+  "vertical": {js(vertical["plansSource"])}
 }};
 
 /** The seven unit fields the watch owns while units_mode is Metric or Imperial - shown but not

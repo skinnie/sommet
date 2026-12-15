@@ -8,6 +8,7 @@ import {
 import { decodePersonalSettings } from './AmbitPersonalSettingsReader';
 import { writeSetting as writeSettingRaw, WriteSettingResult, WriteDevice } from './AmbitSettingsWriter';
 import { computeActivityClass } from './IntervalsStats';
+import { PLANS_SOURCE_FIELDS } from './AmbitSettingsTemplates';
 import { rememberHrProfile } from './CoachService';
 import { rememberWatchBody } from './ScaleService';
 
@@ -277,4 +278,31 @@ export async function refreshActivityClassOnWatch(): Promise<
     return 'error';
   }
   return ok ? 'written' : 'error';
+}
+
+/**
+ * After Today cards are written: turn the watch's "use training program" flag
+ * (Sports.Plans.Source) on if it is off, or the watch hides every card - André's Vertical had it
+ * at 0 on 2026-12-15 (card written, not shown; set to 1, shown). The settings page hides this
+ * flag, so the card write is the only place it gets set. The link must already be open. Same as
+ * the desktop's settings_write.ensure_plans_source.
+ */
+export async function ensurePlansSourceOn(): Promise<{ ok: boolean; changed: boolean; error?: string }> {
+  let model = '';
+  let name = '';
+  try {
+    const info = await getDeviceInfo();
+    model = info.model || '';
+    name = info.name || '';
+  } catch { /* unknown -> treated as Ambit3 below, like readAmbitSettings */ }
+  if (model === 'Hoopoe' || isAmbit12(name)) return { ok: true, changed: false };
+  const device: WriteDevice = model === 'Kaka' ? 'vertical'
+    : (model === 'Loon' || name.startsWith('Suunto Traverse Alpha')) ? 'traverse_alpha'
+    : isTraverse(name) ? 'traverse' : 'ambit3';
+  const field = PLANS_SOURCE_FIELDS[device];
+  if (!field) return { ok: true, changed: false };
+  const current = decodeSettings(await readSettingsRaw(), [field]).find(r => r.key === 'plans_source');
+  if (current && current.value === 1) return { ok: true, changed: false };
+  const res = await writeSettingRaw('plans_source', 1, [field], device);
+  return { ok: res.ok, changed: true, error: res.ok ? undefined : res.error };
 }

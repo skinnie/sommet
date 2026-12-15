@@ -1475,6 +1475,38 @@ def _write_via_template(link, schema, key, field, raw_new_value, before,
     }
 
 
+def ensure_plans_source(link, product_id=None):
+    """Turn the watch's "use training program" flag (Sports.Plans.Source) on if it is off, so
+    the Today cards just written are shown. A watch with it at 0 hides every card: André's
+    Vertical, 2026-12-15 - card written, not shown; set to 1, shown. The settings page hides
+    this flag (see read_all), so the card write is the only place a user's watch gets it.
+    Returns {"ok", "changed", "previous"}; a model without the field is left alone."""
+    if product_id is None:
+        product_id = getattr(link, "opened_product_id", None)
+    table = settings_table(product_id)
+    if "plans_source" not in table:
+        return {"ok": True, "changed": False, "previous": None, "skipped": "no such setting"}
+    descriptor = schema_for_link(link)
+    schema = sbem_schema.load(descriptor)
+    payload = bytes(link.command(CMD_SETTINGS_READ, b"\0\0\0\0") or b"")
+    head = payload.find(sbem_schema.MAGIC)
+    if head < 0:
+        return {"ok": False, "changed": False, "previous": None,
+                "error": "no settings reply from the watch"}
+    entries = dict(sbem_schema.entries(payload[head:]))
+    field = _find_field(schema, table["plans_source"])
+    group_id = _group_containing(schema, field.fid)
+    entry_id = group_id if group_id is not None else field.fid
+    if entry_id not in entries:
+        return {"ok": True, "changed": False, "previous": None, "skipped": "not in this reply"}
+    previous = _entry_value(schema, entry_id, entries[entry_id], field.fid)
+    if previous == 1:
+        return {"ok": True, "changed": False, "previous": 1}
+    res = write_one(link, descriptor, "plans_source", 1, product_id)
+    return {"ok": bool(res.get("ok")), "changed": True, "previous": previous,
+            "error": res.get("error")}
+
+
 def write_one(link, descriptor, key, new_value, product_id=None):
     """Real write: reads the current settings blob fresh, patches exactly the bytes for
     `key`'s real field (found in THIS watch's own schema, never a hardcoded ID - see this
