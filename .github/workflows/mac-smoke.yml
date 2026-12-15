@@ -12,6 +12,9 @@ on:
       runner:
         description: "GitHub Mac to test on (macos-14, macos-15, macos-latest; macos-15-intel = Intel)"
         default: "macos-latest"
+      run_id:
+        description: "Optional: test the Sommet-macos build from this desktop-release run instead of the tag"
+        default: ""
 permissions:
   contents: read
 jobs:
@@ -22,7 +25,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p Sommet-macos.dmg
+          if [ -n "${{ inputs.run_id }}" ]; then gh run download "${{ inputs.run_id }}" -R "${{ github.repository }}" -n Sommet-macos; else gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p Sommet-macos.dmg; fi
           uname -m; sw_vers; spctl --status || true
           hdiutil attach Sommet-macos.dmg -nobrowse -mountpoint /Volumes/Sommet
           ls /Volumes/Sommet
@@ -63,7 +66,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p Sommet-macos.dmg
+          if [ -n "${{ inputs.run_id }}" ]; then gh run download "${{ inputs.run_id }}" -R "${{ github.repository }}" -n Sommet-macos; else gh release download "${{ inputs.tag }}" -R "${{ github.repository }}" -p Sommet-macos.dmg; fi
           sw_vers
           hdiutil attach Sommet-macos.dmg -nobrowse -mountpoint /Volumes/Sommet
           cp -R /Volumes/Sommet/Sommet.app /Applications/

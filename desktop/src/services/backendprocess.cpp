@@ -1,6 +1,7 @@
 #include "backendprocess.h"
 
 #include <QCoreApplication>
+#include <QDebug>
 #include <QDir>
 #include <QFileInfo>
 #include <QHostAddress>
@@ -110,8 +111,21 @@ void launchHelper(QObject *parent, const QString &path, int attempt)
     // what stops a one-off crash from leaving the app permanently showing "backend not running"
     // (the original symptom reported 2026-08-27). If, when it exits, something else is already
     // serving the port, a sibling backend is up - reuse that rather than fight over :8766.
+    // Say in the app's log what happened to the helper. Without these lines a Mac user's
+    // "Backend not running" (GitHub #28) left no trace of whether it started, failed to start
+    // or kept crashing.
+    QObject::connect(proc, &QProcess::started, proc, [proc, attempt]() {
+        qInfo().noquote() << "[backend] helper started, pid" << proc->processId()
+                          << "attempt" << attempt + 1;
+    });
+    QObject::connect(proc, &QProcess::errorOccurred, proc, [proc](QProcess::ProcessError err) {
+        qWarning().noquote() << "[backend] helper error" << int(err) << proc->errorString();
+    });
     QObject::connect(proc, &QProcess::finished, proc,
-                     [parent, path, attempt](int /*code*/, QProcess::ExitStatus /*status*/) {
+                     [parent, path, attempt](int code, QProcess::ExitStatus status) {
+        if (!g_appQuitting)
+            qWarning().noquote() << "[backend] helper exited, code" << code
+                                 << (status == QProcess::CrashExit ? "(crashed)" : "");
         if (g_appQuitting) {
             return;  // deliberate shutdown, not a crash
         }
@@ -119,6 +133,7 @@ void launchHelper(QObject *parent, const QString &path, int attempt)
             return;  // a sibling/orphan backend is serving; use it instead of respawning
         }
         if (attempt + 1 >= kMaxRestarts) {
+            qWarning() << "[backend] helper failed" << kMaxRestarts << "times; giving up";
             return;  // repeated crashes - stop trying rather than loop forever
         }
         // Small linear backoff so a crash-loop can't hammer the CPU.
@@ -135,6 +150,7 @@ void launchHelper(QObject *parent, const QString &path, int attempt)
 void BackendProcess::startIfBundled(QObject *parent)
 {
     const QString path = QFileInfo(bundledBackendPath()).absoluteFilePath();
+    qInfo().noquote() << "[backend] helper path" << path << "exists" << QFileInfo::exists(path);
     if (!QFileInfo::exists(path)) {
         // Dev build (plain `cmake --build`): no helper was bundled. run-desktop.sh starts the
         // Python backend instead, so there is nothing to do here. This is the normal path when
@@ -156,6 +172,7 @@ void BackendProcess::startIfBundled(QObject *parent)
     // and leave the app looking backend-less. This is the exact wedge behind the original
     // "backend not running" report: a stale helper held the port and every relaunch died on it.
     if (backendPortInUse()) {
+        qInfo() << "[backend] port 8766 already answers; using that helper";
         return;
     }
 
