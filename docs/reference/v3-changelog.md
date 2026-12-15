@@ -7,6 +7,32 @@ they land, on the way to what André/Vincent have been calling "V3": wireless sy
 
 ---
 
+## 2026-12-15: 0.2.71 in short: what to know before you update
+
+1. **Mac: the watch helper keeps coming back** (GitHub #28). The app restarted its helper only 5
+   times per session, so a long download could use them up and leave "Backend not running" until
+   the app was reopened. A helper that worked for a minute or more no longer counts toward that
+   limit. The helper's starts and stops now go into Sommet's own log file.
+2. **The Suunto Link warning shows only while Suunto Link is open** (Mac and Windows), not just
+   because it is installed. The note before a firmware update is unchanged.
+3. **Kailash: today's steps are read on every sync,** desktop and Android, and added to the day's
+   total. Seen on a real Kailash. Its older days are not used: the watch dates them wrongly.
+4. **Today cards show on the watch:** sending cards now turns on the watch's "use training
+   program" setting when it is off (the Vertical had it off, so its card never showed). Seen on
+   a real Vertical.
+5. **Workouts with steps start only from the Today card** on watches with the card-only
+   firmware; a normal start of the sport stays a free run. Original firmware treats it as
+   before. Android no longer loses this when it saves sport modes again.
+6. **New sport modes** get a number Suunto Link never gives a factory mode, so Edit in Suunto
+   Link opens the right mode (seen on a real Vertical). Android no longer writes a number into
+   factory modes that had none.
+7. **Android: Forget is always next to Pair,** as on the desktop, and forgets only the watch you
+   pick.
+8. **Not yet seen on a real device:** the Mac helper change with a watch plugged in; the Suunto
+   Link warning on a Mac or Windows PC; Forget on the tablet.
+
+---
+
 ## 2026-12-15: 0.2.70 in short: what to know before you update
 
 1. **Mac: the watch helper starts again** (GitHub #28). The Mac app wrongly believed its watch
