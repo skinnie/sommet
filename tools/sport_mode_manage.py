@@ -646,6 +646,33 @@ def delete_multisport(decoded, name):
 
 # --- reporting ---------------------------------------------------------------------------
 
+def copy_into(decoded, source_blob, source_model, target_model, names=None, exact=False,
+              now=None):
+    """The target's sport modes after copying from another watch (tools/sport_mode_copy.py).
+    `exact`: start from no sport modes at all, so the result is exactly the copied set.
+    Raises LimitError when a ticked mode can't go (no room, multisport on a watch without it),
+    naming each one, so nothing half-done is ever written."""
+    import sport_mode_copy as smc                                    # noqa: PLC0415
+    source = custom_modes.decode(source_blob)
+    target = copy.deepcopy(decoded)
+    if exact:
+        target["exercise_modes"] = []
+        target["sport_modes"] = []
+    try:
+        plan = smc.plan_copy(source, target, target_model, names=names,
+                             source_model=source_model)
+    except Exception as exc:  # noqa: BLE001 - smc's LimitError is its own import of this file
+        if type(exc).__name__ == "LimitError":
+            raise LimitError(str(exc)) from None
+        raise
+    blocked = [f"{m['name']}: {m['blocked']}" for m in plan["modes"] if m.get("blocked")]
+    if blocked:
+        raise LimitError("these sport modes can't be copied - untick them first: "
+                         + "; ".join(blocked))
+    return smc.apply_copy(plan, source, target, target_model, source_model=source_model,
+                          now=now)
+
+
 def describe(decoded, rows, variant=DEFAULT_VARIANT):
     """The mode list the way SuuntoLink's Sport modes screen shows it."""
     activities = load_catalogue()[0]
@@ -805,6 +832,16 @@ def main():
                     help="actually write; without this nothing is sent")
     ap.add_argument("--backup-dir", metavar="DIR",
                     help="with --write, save the region as read here first")
+    ap.add_argument("--copy-from", metavar="FILE",
+                    help="copy sport modes from another watch's saved CustomModes region "
+                         "(sport_mode_copy.py), written as one region image")
+    ap.add_argument("--source-model", default="peak",
+                    help="the --copy-from watch's model (peak, sport, run, vertical, ...)")
+    ap.add_argument("--names", metavar="A,B,C", help="with --copy-from: only these modes")
+    ap.add_argument("--exact", action="store_true",
+                    help="with --copy-from: delete every sport mode first, so the watch ends "
+                         "up with exactly the copied ones (André, 2026-12-16: 'so it matches "
+                         "peak')")
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
 
@@ -872,13 +909,18 @@ def main():
         return 3
 
     if args.list or not any([args.create, args.delete, args.create_multisport,
-                             args.edit_multisport, args.delete_multisport]):
+                             args.edit_multisport, args.delete_multisport, args.copy_from]):
         print(describe(decoded, rows, args.variant))
         return 0
 
     legs = [x.strip() for x in args.legs.split(",")] if args.legs else None
     try:
-        if args.create:
+        if args.copy_from:
+            plan = [copy_into(decoded, pathlib.Path(args.copy_from).read_bytes(),
+                              args.source_model, args.variant,
+                              names=[x.strip() for x in args.names.split(",")]
+                              if args.names else None, exact=args.exact)]
+        elif args.create:
             if args.activity is None:
                 raise LimitError("--create needs --activity (see --activities)")
             # SuuntoLink's own useAccelerometer() answer belongs with the activity; the
