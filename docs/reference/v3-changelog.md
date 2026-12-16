@@ -7,6 +7,18 @@ they land, on the way to what André/Vincent have been calling "V3": wireless sy
 
 ---
 
+## 2026-12-16: 0.2.72 in short: what to know before you update
+
+1. **Mac: the watch helper should stop crashing** (GitHub #28). A Mac user's logs showed it
+   crashing a few seconds after the watch was picked, again and again, until the app gave up
+   with "Backend not running". On a Mac the helper no longer holds its own connection to the
+   watch between tasks; that connection exists only to stop Windows' plug-in sound. Likely cause,
+   not yet confirmed on a real Mac.
+2. **Sport modes:** the groundwork for copying sport modes from one watch to another (no screen
+   yet).
+
+---
+
 ## 2026-12-15: 0.2.71 in short: what to know before you update
 
 1. **Mac: the watch helper keeps coming back** (GitHub #28). The app restarted its helper only 5
