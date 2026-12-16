@@ -346,6 +346,13 @@ def check_field_type_shortcut_invariant(data):
     "connect to Moveslink" error, hit for the first time when this project's installer added
     a mode's FIRST-EVER shortcut to a field without also zeroing its old Type.
 
+    Narrowed 2026-12-16: Type=0 with NO shortcuts is Suunto Link's own "Empty" row - André set
+    a Cycling row to Empty in Suunto Link and saved it to his real watch, and that row read
+    back Type=0 / Shortcuts=[] (row_bridge.py, "Empty"). The real-hardware failure above was
+    the other case, a nonzero Type WITH shortcuts, so that is what this refuses. The sport-mode
+    copy writes the rows a watch lacks as Empty (sport_mode_copy.py), which hit the old rule on
+    the Traverse Alpha before anything was sent.
+
     Any writer touching CustomModes should call this on its own output before sending -
     raises on the first violation rather than letting a bad region reach the watch. Returns
     None (no violation) or (mode_index, mode_name, display_index, field_index, field_dict)."""
@@ -354,7 +361,7 @@ def check_field_type_shortcut_invariant(data):
         for di, disp in enumerate(mode.get("Displays", [])):
             for fi, f in enumerate(disp.get("Fields", disp.get("fields", []))):
                 typ, sc = f.get("Type"), f.get("Shortcuts", [])
-                if bool(sc) != (typ == 0):
+                if sc and typ != 0:
                     return (mi, mode.get("Name"), di, fi, f)
     return None
 
