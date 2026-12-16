@@ -1084,7 +1084,15 @@ def keepalive_sync():
     device poll (André, 2026-09-13: a Copy froze for minutes - one thread held WATCH_LOCK waiting
     for _KEEPALIVE_LOCK while this one held _KEEPALIVE_LOCK waiting for WATCH_LOCK). Callers never
     hold WATCH_LOCK when calling this (both call sites are in _handle_device after run_tool has
-    already released it), so taking it here can't re-enter."""
+    already released it), so taking it here can't re-enter.
+
+    Not on a Mac (GitHub #28, 2026-12-16): the Mac user's logs show the helper crashing
+    (signal 5, once 11) seconds after each watch pick, five times, until the app gave up. This
+    handle is the only USB handle the helper process itself holds; it is closed and re-opened
+    around every tool, every Home poll, inside Apple's USB framework in this process. It exists
+    for the Windows connect chime, so a Mac goes without it (test_keepalive_macos.py)."""
+    if sys.platform == "darwin":
+        return
     try:
         import hid  # only imported once a watch has actually been seen
     except Exception:  # noqa: BLE001
