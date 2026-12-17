@@ -7,6 +7,20 @@ they land, on the way to what André/Vincent have been calling "V3": wireless sy
 
 ---
 
+## 2026-12-17: 0.2.74 in short: what to know before you update
+
+1. **Sync to watch no longer fails on a workout without a sport.** A planned workout with no
+   sport of its own goes to the watch's Running mode. When Sommet hadn't read the watch's sport
+   modes yet, it sent the workout with no mode at all and the sync failed ("Bad Request"), so
+   nothing reached the watch. The watch helper now reads the Running mode from the watch itself.
+2. **Copying sport modes to a Traverse or Traverse Alpha** (command-line tool): a row the
+   watch doesn't have gets the closest one it has (Peak training effect becomes average heart
+   rate, lap and current-activity rows become stopwatch, distance or average pace, cadence and
+   power become speed), instead of an empty spot. No row is shown twice on one screen, and a
+   screen with nothing left on it is dropped.
+
+---
+
 ## 2026-12-17: 0.2.73 in short: what to know before you update
 
 1. **The watch card stays on "Connected"** (GitHub #28). Sommet re-checks a connected watch every

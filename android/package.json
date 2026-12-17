@@ -1,6 +1,6 @@
 {
   "name": "sommet",
-  "version": "0.2.73",
+  "version": "0.2.74",
   "private": true,
   "scripts": {
     "postinstall": "patch-package && node scripts/sync-version.js",
