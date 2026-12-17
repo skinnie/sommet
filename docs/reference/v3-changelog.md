@@ -7,6 +7,19 @@ they land, on the way to what André/Vincent have been calling "V3": wireless sy
 
 ---
 
+## 2026-12-17: 0.2.73 in short: what to know before you update
+
+1. **The watch card stays on "Connected"** (GitHub #28). Sommet re-checks a connected watch every
+   10 seconds, and during each check the status showed "Checking...". On a Mac each check takes
+   long enough to see it flicker. It now shows "Checking..." only while no watch is connected.
+2. **Watch info shows our firmware patch** when the watch runs one: "2.4.17 (patch v7)" on an
+   Ambit3 Peak or Sport, and on a Vertical with its own v7. A watch on Suunto's own firmware
+   shows only the version, as before. Desktop and Android, over the cable.
+3. **Sport modes:** a watch's saved sport modes can be copied onto another watch with the
+   command-line tool (no screen yet). Suunto Link's "Empty" rows no longer stop a write.
+
+---
+
 ## 2026-12-16: 0.2.72 in short: what to know before you update
 
 1. **Mac: the watch helper should stop crashing** (GitHub #28). A Mac user's logs showed it
