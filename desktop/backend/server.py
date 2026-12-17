@@ -9555,11 +9555,13 @@ class Handler(BaseHTTPRequestHandler):
                                   "dryRun": not bool(body.get("write")),
                                   "error": KAILASH_NO_PLANS})
             return
+        # A missing sport mode is filled from the watch itself (training_calendar.fill_default_mode):
+        # the app sends "" until it has read the watch's sport modes (P5Q 2026-12-17).
         missing = [i for i, e in enumerate(entries)
-                   if not (e.get("date") and e.get("mode") and e.get("workout"))]
+                   if not (e.get("date") and e.get("workout"))]
         if missing:
             self._send_json(400, {"ok": False,
-                                   "error": f"entries {missing} are missing date/mode/workout"})
+                                   "error": f"entries {missing} are missing date/workout"})
             return
         plan = {"name": body.get("name", "Calendar"), "entries": entries}
         auto_start = bool(body.get("autoStart"))
@@ -9710,11 +9712,13 @@ class Handler(BaseHTTPRequestHandler):
                                   "dryRun": not bool(body.get("write")),
                                   "error": KAILASH_NO_PLANS})
             return
+        # No sport mode (the app hasn't read the watch's modes yet): the card's sport then
+        # comes from the workout, else Running (3), below - not a reason to refuse.
         missing = [i for i, e in enumerate(entries)
-                   if not (e.get("date") and e.get("mode") and isinstance(e.get("workout"), dict))]
+                   if not (e.get("date") and isinstance(e.get("workout"), dict))]
         if missing:
             self._send_json(400, {"ok": False,
-                                   "error": f"entries {missing} are missing date/mode/workout"})
+                                   "error": f"entries {missing} are missing date/workout"})
             return
         if len(entries) > 60:
             self._send_json(400, {"ok": False,
@@ -9777,7 +9781,7 @@ class Handler(BaseHTTPRequestHandler):
                           if s.get("duration", {}).get("durationName") == "time")
             metres = sum(int(s["duration"]["value"]) for s in steps
                          if s.get("duration", {}).get("durationName") == "distance")
-            mode_name = str(e["mode"]).strip().lower()
+            mode_name = str(e.get("mode") or "").strip().lower()
             if mode_name in mode_activity:
                 activity_id, how = mode_activity[mode_name], "watch"
             elif wk.get("activityId") is not None:
@@ -9817,7 +9821,7 @@ class Handler(BaseHTTPRequestHandler):
                 "intensity": intensity,
                 "name": str(wk.get("name") or e.get("mode") or "Move"),
             })
-            resolution.append({"date": e["date"], "mode": e["mode"], "activityId": activity_id,
+            resolution.append({"date": e["date"], "mode": e.get("mode") or "", "activityId": activity_id,
                                "activityIdFrom": how})
 
         # A preview opens no watch at all, so only a real write takes the Bluetooth path.

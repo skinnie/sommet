@@ -394,6 +394,28 @@ def auto_start_rules(decoded, existing, new_apps_bytes, plan_entries, today, aut
 COMPILE_BUDGET_S = 180
 
 
+def default_mode_name(decoded):
+    """Where a workout with no sport mode goes: the watch's first running mode (ActivityID 3),
+    else its first mode - the same choice the desktop app makes (TrainingPlanSync.defaultMode)."""
+    modes = decoded.get("exercise_modes") or []
+    for m in modes:
+        if m.get("Settings", {}).get("ActivityID") == 3:
+            return m["Settings"]["Name"]
+    return modes[0]["Settings"]["Name"] if modes else None
+
+
+def fill_default_mode(entries, decoded):
+    """Give every entry without a sport mode the watch's default one, read from the watch
+    itself. The app sends "" when it hasn't read the watch's sport modes yet (P5Q 2026-12-17:
+    the sync was refused as Bad Request and nothing reached the watch)."""
+    default = None
+    for e in entries:
+        if not str(e.get("mode") or "").strip():
+            default = default or default_mode_name(decoded)
+            if default:
+                e["mode"] = default
+
+
 def sync(link, plan, today, write, json_out, auto_start=None):
     started = time.monotonic()
     mm = read_memory_map(link)
@@ -401,6 +423,7 @@ def sync(link, plan, today, write, json_out, auto_start=None):
     apps_base, apps_size = mm["Apps"]
     current_cm = read_flash(link, cm_base, cm_size, label="CustomModes")
     current_apps = read_flash(link, apps_base, apps_size, label="Apps")
+    fill_default_mode(plan["entries"], cm.decode(current_cm))
 
     serial = watch_serial(link)
     installed = load_installed(serial)
