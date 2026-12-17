@@ -1396,6 +1396,30 @@ Java_com_ambitsyncmodern_usb_AmbitUsbModule_nativeAmbitAddPoi(
 }
 
 /**
+ * nativeAmbitReadProgramChecksum
+ *
+ * The watch's 2-byte program checksum at 0x87FFE, via the 0x0500 memory read (address, length;
+ * the reply echoes both, then the bytes) - the read every patched flash in this project checks
+ * its result with (desktop tools/fw_patch.py). Read only. Returns -1 on any problem.
+ */
+JNIEXPORT jint JNICALL
+Java_com_ambitsyncmodern_usb_AmbitUsbModule_nativeAmbitReadProgramChecksum(
+        JNIEnv * /* env */, jobject /* thiz */)
+{
+    if (!g_device) return -1;
+    uint8_t req[8] = {0xFE, 0x7F, 0x08, 0x00, 0x02, 0x00, 0x00, 0x00};  // 0x87FFE, 2 (LE)
+    uint8_t *reply = nullptr;
+    size_t replylen = 0;
+    int rc = libambit_protocol_command(g_device, 0x0500, req, sizeof(req), &reply, &replylen, 0);
+    int out = -1;
+    if (rc == 0 && reply && replylen >= 10 && memcmp(reply, req, 8) == 0)
+        out = reply[8] | (reply[9] << 8);
+    if (reply) free(reply);
+    LOGI("nativeAmbitReadProgramChecksum: rc %d len %zu", rc, replylen);
+    return (jint)out;
+}
+
+/**
  * nativeAmbitReadRegion
  *
  * Reads `length` bytes at `address` and returns them base64-encoded.

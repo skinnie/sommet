@@ -81,6 +81,7 @@ class AmbitUsbModule(private val reactContext: ReactApplicationContext) :
     // ─── Fonctions JNI (implémentées dans jni_bridge.cpp) ────────────────────
     private external fun nativeAmbitInit(fd: Int, epIn: Int, epOut: Int, vid: Int, pid: Int): Boolean
     private external fun nativeAmbitGetDeviceInfo(): String
+    private external fun nativeAmbitReadProgramChecksum(): Int
     private external fun nativeAmbitSyncDisplay(on: Boolean): Boolean
     private external fun nativeAmbitGetLogCount(knownDates: Array<String>): Int
     private external fun nativeAmbitGetLogAsGpx(index: Int): String?
@@ -429,6 +430,12 @@ class AmbitUsbModule(private val reactContext: ReactApplicationContext) :
                 putString("fwVersion", json.optString("fwVersion", ""))
                 putString("hwVersion", json.optString("hwVersion", ""))
                 putInt("battery", json.optInt("battery", -1))
+                // Program checksum, which names our own firmware patch (FirmwarePatch.ts).
+                // Cable only, and only the models we have patches for.
+                if (device != null && model in setOf("Emu", "Finch", "Kaka")) {
+                    val crc = try { nativeAmbitReadProgramChecksum() } catch (e: Exception) { -1 }
+                    if (crc >= 0) putInt("programChecksum", crc)
+                }
             }
             promise.resolve(info)
         } catch (e: Exception) {

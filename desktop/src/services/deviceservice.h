@@ -43,6 +43,8 @@ class DeviceService : public QObject
     Q_PROPERTY(QString serial READ serial NOTIFY deviceInfoChanged)
     Q_PROPERTY(QString firmwareVersion READ firmwareVersion NOTIFY deviceInfoChanged)
     Q_PROPERTY(QString hardwareVersion READ hardwareVersion NOTIFY deviceInfoChanged)
+    // Our own firmware patch ("v7") when the watch runs one, else empty.
+    Q_PROPERTY(QString firmwarePatch READ firmwarePatch NOTIFY deviceInfoChanged)
     Q_PROPERTY(int batteryPercent READ batteryPercent NOTIFY deviceInfoChanged)
 
     // Every Suunto watch currently on the USB bus, for the Home watch-switcher (2026-08-16,
@@ -208,6 +210,7 @@ public:
     QString serial() const { return m_serial; }
     QString firmwareVersion() const { return m_firmwareVersion; }
     QString hardwareVersion() const { return m_hardwareVersion; }
+    QString firmwarePatch() const { return m_firmwarePatch; }
     int batteryPercent() const { return m_batteryPercent; }
     QVariantList connectedWatches() const { return m_connectedWatches; }
     int selectedProductId() const { return m_selectedProductId; }
@@ -406,6 +409,7 @@ private:
     QString m_serial;
     QString m_firmwareVersion;
     QString m_hardwareVersion;
+    QString m_firmwarePatch;
     int m_batteryPercent = -1;
     QVariantList m_connectedWatches;
     int m_selectedProductId = -1;

@@ -80,6 +80,11 @@ def main():
 
     info = read_device_info(link)
     battery = read_battery(link)
+    # Our own firmware patch (card-only workouts), only when the watch has one.
+    import fw_patch
+    patch = fw_patch.read_patch(link, info.get("model"))  # "BSL" in the bootloader: skipped
+    if patch:
+        info["fw_patch"] = patch
 
     # Remember this watch (serial -> codename/hw) so a later BSL recovery can identify it.
     import watch_registry
@@ -92,7 +97,7 @@ def main():
 
     print(f"  model     {info['model']}")
     print(f"  serial    {info['serial']}")
-    print(f"  firmware  {info['fw_version']}")
+    print(f"  firmware  {info['fw_version']}" + (f" (patch {info['fw_patch']})" if info.get("fw_patch") else ""))
     print(f"  hardware  {info['hw_version']}")
     print(f"  battery   {battery}%")
     return 0

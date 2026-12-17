@@ -219,6 +219,8 @@ QtObject {
     readonly property string firmwareText:
         DeviceService.deviceInfoOk && DeviceService.firmwareVersion.length > 0
             ? DeviceService.firmwareVersion
+              + (DeviceService.firmwarePatch.length > 0
+                 ? qsTr(" (patch %1)").arg(DeviceService.firmwarePatch) : "")
             : qsTr("Not available yet")
 
     // Added 2026-08-07 alongside firmware downloads (V3_CHANGELOG.md) - André asked for

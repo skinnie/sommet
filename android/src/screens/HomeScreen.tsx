@@ -1639,7 +1639,7 @@ export default function HomeScreen() {
           </View>
           {!!(ambitInfo.fwVersion || ambitInfo.hwVersion) && (
             <Text style={[styles.deviceSub, v3MutedStyle]}>
-              {ambitInfo.fwVersion ? `${t.garminFirmwareLabel} ${ambitInfo.fwVersion}` : ''}
+              {ambitInfo.fwVersion ? `${t.garminFirmwareLabel} ${ambitInfo.fwVersion}${ambitInfo.fwPatch ? ` ${t.firmwarePatchSuffix.replace('%1', ambitInfo.fwPatch)}` : ''}` : ''}
               {ambitInfo.hwVersion ? `  ·  ${t.homeHwLabel} ${ambitInfo.hwVersion}` : ''}
             </Text>
           )}

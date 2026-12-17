@@ -243,7 +243,7 @@ void DeviceService::fetchDeviceInfo(quint64 round)
         // "isn't this also related to the devices refresh?"). Emit only when something real changed.
         const bool oldOk = m_deviceInfoOk;
         const QString oldModel = m_model, oldSerial = m_serial, oldFw = m_firmwareVersion,
-                      oldHw = m_hardwareVersion;
+                      oldHw = m_hardwareVersion, oldPatch = m_firmwarePatch;
         const int oldBatt = m_batteryPercent;
 
         const auto doc = QJsonDocument::fromJson(reply->readAll());
@@ -256,6 +256,7 @@ void DeviceService::fetchDeviceInfo(quint64 round)
             m_serial = obj.value(QStringLiteral("serial")).toString();
             m_firmwareVersion = obj.value(QStringLiteral("fw_version")).toString();
             m_hardwareVersion = obj.value(QStringLiteral("hw_version")).toString();
+            m_firmwarePatch = obj.value(QStringLiteral("fw_patch")).toString();
             m_batteryPercent = obj.value(QStringLiteral("battery_percent")).toInt(-1);
             setLastError(QString(), QString());
             // Connected - real request 2026-08-08 ("if watch is connected don't refresh"):
@@ -310,6 +311,7 @@ void DeviceService::fetchDeviceInfo(quint64 round)
         }
         if (oldOk != m_deviceInfoOk || oldModel != m_model || oldSerial != m_serial
                 || oldFw != m_firmwareVersion || oldHw != m_hardwareVersion
+                || oldPatch != m_firmwarePatch
                 || oldBatt != m_batteryPercent)
             emit deviceInfoChanged();
     });

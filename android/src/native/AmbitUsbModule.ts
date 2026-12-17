@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { firmwarePatchName } from '../services/FirmwarePatch';
 import { backupCustomModes } from '../services/CustomModesBackup';
 import { NativeModules, NativeEventEmitter } from 'react-native';
 import type { DeviceConnector, DeviceInfo, SyncProgressEvent } from './DeviceConnector';
@@ -553,12 +554,15 @@ export interface AmbitDeviceInfo {
   fwVersion: string;    // "X.Y.Z"
   hwVersion: string;    // "X.Y.Z"
   battery: number;      // percent, or -1 if the read failed
+  fwPatch?: string;     // our own firmware patch ("v7"), only when the watch runs one
 }
 
 /** Model, serial, firmware/hardware version, and a live battery read.
  * The watch must already be connected (connect() called first). */
-export function getDeviceInfo(): Promise<AmbitDeviceInfo> {
-  return NativeAmbit.getDeviceInfo();
+export async function getDeviceInfo(): Promise<AmbitDeviceInfo> {
+  const { programChecksum, ...info } = await NativeAmbit.getDeviceInfo();
+  const fwPatch = firmwarePatchName(info.model, programChecksum);
+  return fwPatch ? { ...info, fwPatch } : info;
 }
 
 // ─── Multi-watch switcher (2026-08-16) ─────────────────────────────────────────
