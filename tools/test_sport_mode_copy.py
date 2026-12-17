@@ -112,7 +112,9 @@ class PeakToAlpha(unittest.TestCase):
         self.assertIn("one by one", tri["blocked"])
         cyc = entry(plan, long)
         self.assertEqual(cyc["targetName"], long.encode()[:16].decode().rstrip())
-        self.assertTrue(any("screen 5 dropped" in c and "shows 4" in c for c in cyc["changes"]))
+        # 5 screens: the power one goes (nothing of it exists on the Alpha), the rest fit in 4.
+        self.assertTrue(any("screen 4 dropped" in c and "none of its rows" in c
+                            for c in cyc["changes"]), cyc["changes"])
         out = roundtrip(smc.apply_copy(plan, src, empty(), "alpha", now=NOW))
         self.assertLessEqual(len(out["sport_modes"]), 5)
         m = mode(out, cyc["targetName"])
@@ -200,6 +202,55 @@ class Limits(unittest.TestCase):
                            "peak", "--json"])
         self.assertEqual(rc, 0)
         self.assertIn('"ok": true', buf.getvalue())
+
+
+class AlphaGetsClosestRows(unittest.TestCase):
+    """André 2026-12-17 ("b"): a row the Alpha lacks gets the closest row it has, not Empty."""
+
+    def _user(self, m):
+        return [x for x in m["Displays"] if cm.is_user_display(x)]
+
+    def test_lacking_rows_become_closest_rows(self):
+        src = peak()
+        plan = smc.plan_copy(src, empty(), "alpha", ["Cycling"])
+        out = roundtrip(smc.apply_copy(plan, src, empty(), "alpha", now=NOW))
+        lacks = set(smc.dropped_field_ids("Loon"))
+        before = [x for x in self._user(mode(src, "Cycling"))
+                  if not smc._all_lacking(x, lacks)][:4]
+        after = self._user(mode(out, "Cycling"))
+        subbed = 0
+        for b, a in zip(before, after):
+            seen = []
+            for fb, fa in zip(b["Fields"], a["Fields"]):
+                ids = [fa["Type"], *fa["Shortcuts"]]
+                self.assertFalse(set(ids) & lacks)
+                if fb["Type"] in lacks and fa["Type"] != 0:
+                    want = smc.SUBSTITUTES_IDS[fb["Type"]]
+                    self.assertIn(fa["Type"], want)
+                    subbed += 1
+                seen += [i for i in ids if i]
+            self.assertEqual(b["Template"], a["Template"])
+            self.assertEqual(len(seen), len(set(seen)), "a row shown twice on one screen")
+        c = entry(plan, "Cycling")["changes"]
+        self.assertTrue(any(" shown as " in x for x in c), c)
+        self.assertGreater(subbed, 0)
+
+    def test_substitute_already_on_screen_stays_empty(self):
+        src = peak()
+        cyc = mode(src, "Cycling")
+        d = self._user(cyc)[0]
+        d["Fields"][0]["Type"], d["Fields"][0]["Shortcuts"] = FT["FT_TE"], []
+        d["Fields"][1]["Type"], d["Fields"][1]["Shortcuts"] = FT["FT_HEART_RATE_AVG"], []
+        plan = smc.plan_copy(src, empty(), "alpha", ["Cycling"])
+        out = roundtrip(smc.apply_copy(plan, src, empty(), "alpha", now=NOW))
+        a = self._user(mode(out, "Cycling"))[0]
+        self.assertEqual((a["Fields"][0]["Type"], a["Fields"][0]["Shortcuts"]), (0, []))
+        self.assertEqual(a["Fields"][1]["Type"], FT["FT_HEART_RATE_AVG"])
+
+    def test_same_family_copy_unchanged(self):
+        src = peak()
+        plan = smc.plan_copy(src, empty(), "peak", ["Cycling"])
+        self.assertFalse(any(" shown as " in x for x in entry(plan, "Cycling")["changes"]))
 
 
 if __name__ == "__main__":

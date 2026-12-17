@@ -94,6 +94,29 @@ APP_FIELD_IDS = {fid for fid, n in cm.FIELD_TYPES.items() if n.startswith("FT_RU
 EMPTY_FIELD = 0          # FT_SHORTCUT with no values = SuuntoLink's "Empty" row (row_bridge)
 GRAPH_TEMPLATE = 257
 
+# A row the target lacks gets the closest row it has (André 2026-12-17, "b"), first one that
+# the target's Suunto Link offers on that spot and that isn't already on the screen; else Empty.
+SUBSTITUTES = {
+    "PeakTrainingEffect": ["AverageHeartRate"],
+    "Lap": ["Stopwatch"], "LapTime": ["Stopwatch"], "LapDistance": ["Distance"],
+    "LapPace": ["AveragePace", "Pace"], "LapSpeed": ["AverageSpeed", "Speed"],
+    "Cadence": ["Speed"],
+    **{r: ["Speed"] for r in _POWER},
+    "CurrentActivityDistance": ["Distance"], "CurrentActivityDuration": ["Stopwatch"],
+    "CurrentActivityAvgSpeed": ["AverageSpeed", "Speed"],
+    "CurrentActivityAvgPace": ["AveragePace", "Pace"],
+}
+SUBSTITUTES_IDS = {row_bridge.row_to_field_id(k): [row_bridge.row_to_field_id(r) for r in v]
+                   for k, v in SUBSTITUTES.items() if row_bridge.row_to_field_id(k) is not None}
+_ROW_OF_ID = {row_bridge.row_to_field_id(r): r for r in row_bridge.ROW_TO_FIELD}
+_ROW_SLOT = ("TOP", "CENTER", "BOTTOM")      # a field's Index, as sport_mode.js FieldId
+
+
+def _plain(row):
+    """Lower-case words for a row name: AverageHeartRate -> average heart rate."""
+    import re
+    return re.sub(r"(?<!^)(?=[A-Z])", " ", row).lower()
+
 
 def resolve_model(name):
     if name in MODEL_NAMES:
@@ -143,7 +166,7 @@ def cut_name(name, max_bytes):
 
 # --- turning one source mode into the target's form --------------------------------------
 
-def _adapt_screen(disp, drop, model_name):
+def _adapt_screen(disp, drop, model_name, rows=None, activity=None):
     """(new display or None if the whole screen goes, [change notes])."""
     notes = []
     d = copy.deepcopy(disp)
@@ -156,23 +179,63 @@ def _adapt_screen(disp, drop, model_name):
         if gone:
             return None, [f"a {', '.join(gone)} graph: the {model_name} doesn't show it"]
         return d, notes
+    on_screen = {i for f in d["Fields"] for i in [f["Type"], *f["Shortcuts"]] if i}
+
+    def closest(fid, f):
+        """The substitute for a lacking row on this spot, or None (stays Empty)."""
+        slot = f.get("Index")
+        allowed = None
+        if rows is not None and isinstance(slot, int) and slot < len(_ROW_SLOT):
+            allowed = row_bridge.allowed_field_ids(rows, activity, d.get("Template"),
+                                                   _ROW_SLOT[slot])
+        for cand in SUBSTITUTES_IDS.get(fid, []):
+            if cand is None or cand in drop:
+                continue
+            if allowed is not None and cand not in allowed:
+                continue
+            if cand in on_screen:
+                # Already in another row's cycling list: move it up into this single spot,
+                # if that list keeps at least one value. Otherwise leave this spot Empty.
+                donor = next((g for g in d["Fields"] if g is not f and g["Type"] == 0
+                              and cand in g["Shortcuts"] and len(g["Shortcuts"]) > 1), None)
+                if f["Type"] == 0 or donor is None:
+                    continue
+                donor["Shortcuts"].remove(cand)
+            on_screen.add(cand)
+            notes.append(("sub", drop[fid] if fid in drop else str(fid),
+                          _ROW_OF_ID.get(fid, ""), _ROW_OF_ID.get(cand, "")))
+            return cand
+        notes.append(drop[fid])
+        return None
+
     for f in d["Fields"]:
         if f["Type"] in APP_FIELD_IDS:
             notes.append("app")
             f["Type"], f["Shortcuts"] = EMPTY_FIELD, []
         elif f["Type"] in drop:
-            notes.append(drop[f["Type"]])
-            f["Type"], f["Shortcuts"] = EMPTY_FIELD, []
+            sub = closest(f["Type"], f)
+            f["Type"], f["Shortcuts"] = (sub, []) if sub else (EMPTY_FIELD, [])
         kept = []
         for s in f["Shortcuts"]:
             if s in APP_FIELD_IDS:
                 notes.append("app")
             elif s in drop:
-                notes.append(drop[s])
+                sub = closest(s, f)
+                if sub:
+                    kept.append(sub)
             else:
                 kept.append(s)
         f["Shortcuts"] = kept
     return d, notes
+
+
+def _all_lacking(disp, drop):
+    ids = [i for f in disp["Fields"] for i in [f["Type"], *f["Shortcuts"]] if i]
+    return bool(ids) and all(i in drop or i in APP_FIELD_IDS for i in ids)
+
+
+def _filled(disp):
+    return sum(1 for f in disp["Fields"] if f["Type"] or f["Shortcuts"])
 
 
 def adapt_mode(mode, source_model, target_model, rows, settings_only=False):
@@ -196,15 +259,23 @@ def adapt_mode(mode, source_model, target_model, rows, settings_only=False):
     user = [d for d in m["Displays"] if cm.is_user_display(d)]
     tail = [d for d in m["Displays"] if not cm.is_user_display(d)]
     new_user, row_notes, app_rows, graph_notes = [], set(), 0, []
+    sub_notes = set()
     for i, d in enumerate(user, 1):
-        nd, notes = _adapt_screen(d, drop, tname)
+        nd, notes = _adapt_screen(d, drop, tname, rows, s.get("ActivityID"))
         if nd is None:
             graph_notes.append(f"screen {i} dropped: {notes[0]}")
             continue
+        if _all_lacking(d, drop) and _filled(nd) < 2:
+            graph_notes.append(f"screen {i} dropped: none of its rows exist on the {tname}")
+            continue
         app_rows += notes.count("app")
-        row_notes.update(n for n in notes if n != "app")
+        row_notes.update(n for n in notes if n != "app" and not isinstance(n, tuple))
+        sub_notes.update((n[2], n[3]) for n in notes if isinstance(n, tuple))
         new_user.append(nd)
     changes += graph_notes
+    for old_row, new_row in sorted(sub_notes):
+        changes.append(f"{_plain(old_row)} shown as {_plain(new_row)}: the {tname} doesn't "
+                       f"offer {_plain(old_row)}")
     for words in sorted(row_notes):
         changes.append(f"{words} left empty: the {tname} doesn't offer "
                        f"{'it' if words in _ROW_WORDS.values() else 'them'}")
