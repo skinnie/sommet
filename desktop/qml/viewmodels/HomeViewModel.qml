@@ -61,6 +61,9 @@ QtObject {
     readonly property bool anyDevice: connected || GarminService.connected
 
     readonly property string connectionStatusText: {
+        // The 10 s re-check of a connected watch keeps "Connected": flipping to "Checking..."
+        // on every heartbeat read as a flaky link (GitHub #28, Mac, 2026-12-16).
+        if (connected) return qsTr("Connected");
         if (DeviceService.loading) return qsTr("Checking...");
         if (!DeviceService.backendReachable) return qsTr("Backend not running");
         if (!DeviceService.deviceInfoOk) return qsTr("Watch not connected");
