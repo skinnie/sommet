@@ -1,0 +1,67 @@
+"""sport_mode_manage.py takes its limits from the CONNECTED watch's own model.
+
+Codex review #2 (2026-12-18): the HRV button sends no --variant, so a Traverse (5 sport
+modes) was judged by the Ambit3 Peak's limit of 10 and could get a 6th. A --variant that
+disagrees with the watch is refused. Uses the demo Peak region; no watch needed."""
+import contextlib
+import io
+import json
+import pathlib
+import sys
+import unittest
+from unittest import mock
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import custom_modes as cm  # noqa: E402
+import device_info  # noqa: E402
+import sport_mode_manage as sm  # noqa: E402
+import write_nav  # noqa: E402
+
+PEAK = HERE.parent / "desktop" / "backend" / "demo_data" / "custommodes.bin"
+
+
+class FakeLink:
+    def __init__(self, *a, **k):
+        self.sent = []
+
+    def open(self):
+        pass
+
+
+def run(argv, model):
+    blob = PEAK.read_bytes()
+    out = io.StringIO()
+    with mock.patch.object(write_nav, "Link", FakeLink), \
+         mock.patch.object(write_nav, "read_memory_map", lambda link: {"CustomModes": (0x2000, 12288)}), \
+         mock.patch.object(write_nav, "read_flash", lambda link, base, size, **k: blob), \
+         mock.patch.object(write_nav, "send_plan") as send, \
+         mock.patch.object(device_info, "read_device_info", lambda link: {"model": model}), \
+         mock.patch.object(sys, "argv", ["sport_mode_manage.py"] + argv + ["--json"]), \
+         contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+        code = sm.main()
+    last = [l for l in out.getvalue().splitlines() if l.startswith("{")][-1]
+    return code, json.loads(last), send
+
+
+class VariantFromWatch(unittest.TestCase):
+    def setUp(self):
+        self.count = len([s for s in cm.decode(PEAK.read_bytes())["sport_modes"]
+                          if not sm.is_multisport(s)])
+
+    def test_traverse_limit_applies_without_variant(self):
+        self.assertGreaterEqual(self.count, 5)   # the demo already has 5 or more
+        code, res, send = run(["--create", "HRV", "--activity", "3", "--write"], "Jabiru")
+        self.assertFalse(res["ok"])
+        send.assert_not_called()
+
+    def test_conflicting_variant_refused(self):
+        code, res, send = run(["--create", "X", "--activity", "3", "--variant", "Emu",
+                               "--write"], "Jabiru")
+        self.assertFalse(res["ok"])
+        self.assertIn("Jabiru", res["error"])
+        send.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

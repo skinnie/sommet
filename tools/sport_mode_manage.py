@@ -808,8 +808,9 @@ def main():
     ap.add_argument("--from", dest="from_file", metavar="FILE",
                     help="work on a saved region image instead of a live watch")
     ap.add_argument("--device", metavar="NAME", help="which watch, when more than one")
-    ap.add_argument("--variant", default=DEFAULT_VARIANT,
-                    help=f"watch codename for the limits (default {DEFAULT_VARIANT})")
+    ap.add_argument("--variant", default=None,
+                    help="watch codename for the limits (default: the connected watch's own "
+                         f"model; {DEFAULT_VARIANT} with --from)")
     ap.add_argument("--list", action="store_true", help="show the modes and the counts")
     ap.add_argument("--create", metavar="NAME", help="create a single sport mode")
     ap.add_argument("--delete", metavar="NAME", help="delete a single sport mode")
@@ -860,6 +861,7 @@ def main():
     if args.from_file:
         blob = pathlib.Path(args.from_file).read_bytes()
         link = None
+        args.variant = args.variant or DEFAULT_VARIANT
     else:
         from write_nav import Link, read_flash, read_memory_map, resolve_product_id
         # FIXED 2026-08-22, real bug, caught live with two watches connected at once
@@ -877,6 +879,20 @@ def main():
         product_id = resolve_product_id(args.device) if args.device else None
         link = Link(dry_run=False, product_id=product_id)
         link.open()
+        # The limits and defaults are the CONNECTED watch's own. A caller that sent no
+        # variant (the HRV button) used to get the Peak's: a Traverse with its 5 modes then
+        # got a 6th (Codex review #2, 2026-12-18). A variant that disagrees is refused.
+        from device_info import read_device_info
+        watch_model = (read_device_info(link) or {}).get("model")
+        known = watch_model in rows["variants"]
+        if args.variant is None:
+            args.variant = watch_model if known else DEFAULT_VARIANT
+        elif known and args.variant != watch_model:
+            msg = (f"this watch is a {watch_model}, not a {args.variant}; "
+                   "nothing was changed")
+            print(f"REFUSING: {msg}", file=sys.stderr)
+            _json_result(args, {"ok": False, "error": msg})
+            return 3
         region = read_memory_map(link).get("CustomModes")
         # FIXED alongside the above: read_memory_map() returns {name: (base, size)}
         # tuples (see its own docstring/write_nav.py), not a {"base":..., "size":...}

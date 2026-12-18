@@ -114,6 +114,16 @@ class PoiStore(unittest.TestCase):
         self.assertTrue(ble_pois.add_poi(watch, "A", 50.6, 3.0)["ok"])
         self.assertEqual(names(W.read_pois(watch)), ["A"])
 
+    def test_a_usb_refusal_with_pois_held_is_an_error(self):
+        # Codex review #7: over USB a refused read is b"", like an empty store; a route write
+        # then emptied the store and put back nothing. The count tells them apart.
+        watch = FakeWatch()
+        self.assertTrue(ble_pois.add_poi(watch, "A", 50.6, 3.0)["ok"])
+        real = watch.command
+        watch.command = lambda c, p=b"", **k: b"" if c == W.CMD_POI_READ else real(c, p, **k)
+        with self.assertRaises(RuntimeError):
+            W.read_pois(watch)
+
     def test_a_refusal_with_pois_held_is_still_an_error(self):
         watch = BleFakeWatch()
         ble_pois.add_poi(watch, "A", 50.6, 3.0)

@@ -50,6 +50,7 @@ export interface SyncResult {
   displaysAdded: string[];
   waiting: string[];        // upcoming plan entries past the WORKOUT menu's 5 slots
   othersKept: string[];     // another device's upcoming workouts, left on the watch
+  failed: { name: string; error: string }[]; // not installed: names a mode this watch lacks
 }
 
 function u16(b: Uint8Array, o: number) { return b[o] | (b[o + 1] << 8); }
@@ -171,7 +172,19 @@ export async function syncCalendar(
     const removed = existing.filter((e) => isManaged(e.name) && !kept.has(e.rawBlock)
       && !waiting.includes(e.name)).map((e) => e.name);
 
-    const ready = toAdd.filter((e) => (e as CalendarPlanEntry).compiled);
+    // A workout naming a sport mode this watch doesn't have (renamed, deleted, or a plan made
+    // for another watch) is left out and reported; the others still go on (desktop
+    // training_calendar: Codex review #19 - one such mode used to stop the whole sync).
+    const hasMode = (name: string) => {
+      try { findModeIndex(cmDecoded, name); return true; } catch { return false; }
+    };
+    const failed: { name: string; error: string }[] = [];
+    const ready = toAdd.filter((e) => (e as CalendarPlanEntry).compiled).filter((e) => {
+      if (hasMode(e.mode)) return true;
+      failed.push({ name: entryLabel(e.date, e.workoutName),
+        error: `no sport mode named ${JSON.stringify(e.mode)} on this watch` });
+      return false;
+    });
     const pendingCompile = toAdd.filter((e) => !(e as CalendarPlanEntry).compiled)
       .map((e) => entryLabel(e.date, e.workoutName));
 
@@ -203,6 +216,7 @@ export async function syncCalendar(
     for (const e of ready as CalendarPlanEntry[]) modesNeeded.add(e.mode);
     const displaysAdded: string[] = [];
     for (const modeName of [...modesNeeded].sort()) {
+      if (!hasMode(modeName)) continue;   // reported in `failed` above
       const idx = findModeIndex(cmDecoded, modeName);
       const { decoded, added: wasAdded } = ensureGuidanceDisplay(cmDecoded, idx);
       cmDecoded = decoded;
@@ -211,7 +225,7 @@ export async function syncCalendar(
     // Sport modes are written only when a guidance display was added (same as the desktop sync).
     const cmImage = displaysAdded.length ? encodeRegion(cmDecoded, CUSTOM_MODES_SIZE) : null;
 
-    const result: SyncResult = { removed, added, pendingCompile, displaysAdded, waiting, othersKept };
+    const result: SyncResult = { removed, added, pendingCompile, displaysAdded, waiting, othersKept, failed };
     if (!write) { onState({ phase: 'done' }); return result; }
 
     // A copy of the workout list first; no copy, no write (the sport modes get theirs in

@@ -999,7 +999,19 @@ def read_pois(link, capture=None):
             return b""
         raise
     if not link.dry_run:
-        return _rest_of_poi_pages(link, reply)
+        pois = _rest_of_poi_pages(link, reply)
+        # Over USB a refused read is not an error, just b"" - the same as an empty store. A
+        # route write would then save no copy, empty the store and put back nothing (Codex
+        # review #7, 2026-12-18). So a reply with no list at all must be confirmed by the count.
+        # (A list whose entries are all blank - names too long to show - is a real reply.)
+        if F.SBEM_MAGIC not in pois:
+            held = poi_count(link)
+            if held != 0:
+                raise RuntimeError(
+                    "the watch did not give its POI list"
+                    + (f" (it holds {held})" if held else " and its POI count could not be read")
+                    + "; nothing was changed")
+        return pois
     if capture:
         for m in messages(capture):
             if m.command == CMD_POI_READ and m.incoming and m.payload:

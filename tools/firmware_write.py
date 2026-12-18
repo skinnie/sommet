@@ -41,6 +41,7 @@ it goes into BSL, or name the target explicitly:
 import argparse
 import json
 import signal
+import threading
 import struct
 import sys
 import time
@@ -152,15 +153,47 @@ def _watchdog(signum, frame):
     raise ChunkStall("watchdog fired")
 
 
+HAVE_ALARM = hasattr(signal, "SIGALRM") and hasattr(signal, "alarm")  # not on Windows
+
+
 def install_watchdog():
-    signal.signal(signal.SIGALRM, _watchdog)
+    """Safe on every platform: native Windows Python has no SIGALRM, so there watched()
+    uses a thread instead and there is nothing to install. (Before 2026-12-18 this raised
+    AttributeError on Windows right after 0x0202, leaving the watch in BSL.)"""
+    if HAVE_ALARM:
+        signal.signal(signal.SIGALRM, _watchdog)
+
+
+def _watched_thread(seconds, fn, *args, **kwargs):
+    """Windows watchdog: run fn in a worker thread and give up after `seconds`. A blocked
+    hidapi call can't be interrupted from here, so the worker is left behind; the caller's
+    ChunkStall handling reopens the device, which closes the old handle under it."""
+    box = {}
+
+    def run():
+        try:
+            box["value"] = fn(*args, **kwargs)
+        except BaseException as e:  # handed back to the caller below
+            box["error"] = e
+
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(seconds)
+    if t.is_alive():
+        raise ChunkStall("watchdog fired")
+    if "error" in box:
+        raise box["error"]
+    return box.get("value")
 
 
 def watched(seconds, fn, *args, **kwargs):
-    """Run fn under a SIGALRM watchdog. Unlike read_ack's wall-clock loop, the alarm
-    interrupts a blocked libusb read/write C call (which can ignore its own timeout when
-    the device goes silent), turning a permanent hang into a ChunkStall we can recover
-    from. `seconds` must exceed the operation's own expected worst case."""
+    """Run fn under a watchdog. With SIGALRM (Linux, macOS) the alarm interrupts a blocked
+    libusb read/write C call (which can ignore its own timeout when the device goes
+    silent), turning a permanent hang into a ChunkStall we can recover from. Without it
+    (Windows) a worker thread is timed instead. `seconds` must exceed the operation's own
+    expected worst case."""
+    if not HAVE_ALARM:
+        return _watched_thread(seconds, fn, *args, **kwargs)
     signal.alarm(int(seconds))
     try:
         return fn(*args, **kwargs)

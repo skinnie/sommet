@@ -94,6 +94,28 @@ def without_native(entries, name):
                          "not removed")
     return entries[:idx] + entries[idx + 1:]
 
+def remap_rules(decoded, before, after):
+    """Make every sport mode's rules follow their workout by name after the Apps list changed:
+    a RULE points at an app by POSITION (RuleIdx), so taking one workout out moves the ones
+    after it up and the rule would run another workout (Codex review #8, 2026-12-18: replacing
+    a workout when the menu is full). A rule whose workout is gone is dropped; a rule whose
+    position we can't name is left as it was. Same idea as training_calendar.auto_start_rules."""
+    old_names = {i: e.get("name") for i, e in enumerate(before)}
+    now_at = {}
+    for i, e in enumerate(after):
+        now_at.setdefault(e.get("name"), i)
+    for mode in decoded["exercise_modes"]:
+        rules = []
+        for r in mode.get("Rules") or []:
+            name = old_names.get(r.get("RuleIdx"))
+            if name is None:
+                rules.append(r)
+            elif name in now_at:
+                rules.append(dict(r, RuleIdx=now_at[name]))
+        if mode.get("Rules") is not None or rules:
+            mode["Rules"] = rules
+
+
 # The native guidance screen only prints a step label when the step carries a `text` - a step
 # with no text renders blank (hardware-confirmed 2026-08-20: a no-text workout showed no words).
 # So fill any blank step with its phase word, giving every step a visible label by default -
@@ -442,6 +464,7 @@ def build_regions(current_custom_modes, current_apps, workout, mode_name, append
     there it raises MenuFull (the caller asks which to replace) - `replace` names the native
     workout to take out first (without_native's guards apply)."""
     existing = WI.apps_entries_with_raw_blocks(current_apps) if append else []
+    before = list(existing)
     if replace:
         existing = without_native(existing, replace)
     if append and not ignore_menu_limit and len(native_names(existing)) >= WORKOUT_MENU_MAX:
@@ -456,6 +479,8 @@ def build_regions(current_custom_modes, current_apps, workout, mode_name, append
     compiled["binary"] = with_rule_id(compiled["binary"], rule_id)
     new_apps = WI.build_apps_region(existing, compiled, entry_type=GUIDANCE_ENTRY_TYPE)
 
+    if replace:
+        remap_rules(decoded, before, WI.apps_entries_with_raw_blocks(new_apps))
     mode_index = find_mode_index(decoded, mode_name)
     mode = decoded["exercise_modes"][mode_index]
     has_guidance_display = any(d.get("Template") == GUIDANCE_TEMPLATE

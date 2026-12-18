@@ -1475,7 +1475,7 @@ def _write_via_template(link, schema, key, field, raw_new_value, before,
     }
 
 
-def ensure_plans_source(link, product_id=None):
+def ensure_plans_source(link, product_id=None, descriptor=None):
     """Turn the watch's "use training program" flag (Sports.Plans.Source) on if it is off, so
     the Today cards just written are shown. A watch with it at 0 hides every card: André's
     Vertical, 2026-12-15 - card written, not shown; set to 1, shown. The settings page hides
@@ -1486,7 +1486,8 @@ def ensure_plans_source(link, product_id=None):
     table = settings_table(product_id)
     if "plans_source" not in table:
         return {"ok": True, "changed": False, "previous": None, "skipped": "no such setting"}
-    descriptor = schema_for_link(link)
+    if descriptor is None:   # over Bluetooth the caller passes it (ble_settings)
+        descriptor = schema_for_link(link)
     schema = sbem_schema.load(descriptor)
     payload = bytes(link.command(CMD_SETTINGS_READ, b"\0\0\0\0") or b"")
     head = payload.find(sbem_schema.MAGIC)

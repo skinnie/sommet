@@ -351,6 +351,31 @@ def clear_layout():
                    ("tail", F.TRAINING_PROGRAM_BASE, None)]
 
 
+NO_CARD_REGION = ("This watch has no place for Today cards (its memory map declares no "
+                  "TrainingProgram area), so no cards were sent. Its workouts are not affected.")
+
+
+def card_region_problem(found, need):
+    """Why the Today cards must NOT be written to this watch, or None when they can.
+    `found`: the watch's own memory map (read_memory_map); `need`: bytes about to be written
+    at F.TRAINING_PROGRAM_BASE. Returns ("absent", why) when the watch has no TrainingProgram
+    area at all - the Traverse and Traverse Alpha (re-ble-step2/FINDINGS.md Q1) and the
+    Kailash - and ("bad", why) when it declares one elsewhere or too small. Before
+    2026-12-18 the desktop wrote (or cleared with 0xFF) the Peak's 0x1000 area on such a
+    watch anyway, just below its sport modes (Codex review #6); the mobile app already
+    refused (IntervalsService.ts)."""
+    if "TrainingProgram" not in found:
+        return ("absent", NO_CARD_REGION)
+    start, size = found["TrainingProgram"]
+    if start != F.TRAINING_PROGRAM_BASE:
+        return ("bad", f"this watch keeps its Today cards at 0x{start:06x}, not at "
+                       f"0x{F.TRAINING_PROGRAM_BASE:06x}; nothing was sent")
+    if size < need:
+        return ("bad", f"the Today cards need {need} bytes but this watch's area holds "
+                       f"{size}; nothing was sent")
+    return None
+
+
 def watch_holds(link, name, base, blob, current=None):
     """True when region `name` already starts with exactly `blob` AND the watch reports
     SHA256(blob) as that region's hash in its memory map (0x0b21) - the hash it checks what was
@@ -374,9 +399,13 @@ def write_and_verify(link, flash, layout):
     desktop backend's Bluetooth path (training-calendar/04): over Bluetooth the write lands
     in the watch's flash file system and reads back at the same logical 0x1000 (emulator,
     2026-10-19/20)."""
-    check_memory_map(read_memory_map(link))
-    send_plan(link, flash, layout, commit=False)
     base, blob = layout[0][1], bytes(layout[0][2])
+    found = read_memory_map(link)
+    check_memory_map(found)
+    problem = card_region_problem(found, len(blob))
+    if problem:
+        return problem[1]
+    send_plan(link, flash, layout, commit=False)
     back = bytes(read_flash(link, base, len(blob), label="TrainingProgram (verify)"))
     if back != blob:
         diff = next((i for i, (a, b) in enumerate(zip(back, blob)) if a != b), min(len(back), len(blob)))
@@ -492,10 +521,26 @@ def main():
         print("dry-run mode: not a byte will be emitted")
 
     link.command(CMD_DEVICE_INFO, b"\x02\x48\x03\x00")
-    check_memory_map(read_memory_map(link))
+    found = read_memory_map(link)
+    check_memory_map(found)
+
+    def refused(layout):
+        """True (and the JSON said) when this watch must not get these bytes. Only a real
+        write reads a real map; a dry run has none to check."""
+        problem = card_region_problem(found, len(layout[0][2])) if args.write else None
+        if not problem:
+            return False
+        print(f"  {problem[1]}")
+        if problem[0] == "absent":   # not an error: the watch simply has no cards
+            emit_json(True, written=False, noCardRegion=True, count=0, dates=[], note=problem[1])
+        else:
+            emit_json(False, error=problem[1])
+        return True
 
     if plan_items is not None:
         flash, layout, info = build_plan(plan_items, plan_zones, verbose=True)
+        if refused(layout):
+            return 0 if "TrainingProgram" not in found else 2
         if args.write and watch_holds(link, "TrainingProgram", layout[0][1], layout[0][2]):
             print("  already up to date: the watch holds exactly this plan - nothing written")
             emit_json(True, written=False, unchanged=True, **info, **_plans_on(link, args))
@@ -510,6 +555,8 @@ def main():
     if args.clear:
         flash, layout = clear_layout()
         blob = layout[0][2]
+        if refused(layout):
+            return 0 if "TrainingProgram" not in found else 2
         print(f"  CLEAR: restoring {len(blob)} bytes of 0xFF (pristine empty region)")
         if args.write and watch_holds(link, "TrainingProgram", layout[0][1], blob):
             print("  already empty - nothing written")
@@ -535,6 +582,8 @@ def main():
         print(f"  item: name={args.name!r} activityId={args.activity_id} "
               f"intensity={args.intensity}{extra} -> move date {move_date.isoformat()}")
         print(f"  item bytes: {item.hex(' ')}")
+    if refused(layout):
+        return 0 if "TrainingProgram" not in found else 2
     send_plan(link, flash, layout, commit=False)
 
     total = sum(len(payload) for _, payload, _ in link.sent)

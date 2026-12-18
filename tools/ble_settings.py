@@ -65,6 +65,15 @@ def read_settings(link, model=None):
     return read_all(payload, descriptor, product_id)
 
 
+def ensure_plans_source(link, model=None):
+    """settings_write.ensure_plans_source over Bluetooth: turn "use training program" on
+    after a Today-card write, as the cable path does (Codex review #16: over Bluetooth the
+    cards were written but stayed hidden on a watch with it off)."""
+    from settings_write import ensure_plans_source as _ensure  # noqa: PLC0415
+    product_id = product_id_from_model(model)
+    return _ensure(link, product_id=product_id, descriptor=_descriptor(link, product_id))
+
+
 def write_setting(link, key, value, model=None):
     """Real 0x1101 (or, on Kailash, the single-entry push) write via write_one() -
     unchanged, hardware-verified logic. `ok` is only true if write_one()'s own re-read

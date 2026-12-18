@@ -152,6 +152,27 @@ class BuilderMenuFull(unittest.TestCase):
         self.assertEqual(GW.native_names(entries), ["M0", "M1", "M3", "M4"])
 
 
+class ReplaceKeepsRulesOnTheirWorkout(unittest.TestCase):
+    """Codex review #8 (2026-12-18): replacing a workout moved the later ones up one position
+    while the sport mode's rules kept the old positions, so a rule ran another workout."""
+
+    def test_rules_follow_by_name_and_the_replaced_ones_go(self):
+        import guided_workout as GW
+        data = region(("Sunrise", 0), *[(f"M{i}", 1) for i in range(5)])
+        before = WI.apps_entries_with_raw_blocks(data)
+        after = GW.without_native(before, "M1") + [{"name": "New"}]
+        decoded = modes(("Running", 3))
+        decoded["exercise_modes"][0]["Rules"] = [
+            {"RuleIdx": 0, "UseRule": True},   # Sunrise: stays at 0
+            {"RuleIdx": 2, "UseRule": True},   # M1: replaced, so the rule goes
+            {"RuleIdx": 4, "UseRule": 2},      # M3: moves from 4 to 3
+            {"RuleIdx": 9, "UseRule": True}]   # no app there: left alone
+        GW.remap_rules(decoded, before, after)
+        self.assertEqual(decoded["exercise_modes"][0]["Rules"], [
+            {"RuleIdx": 0, "UseRule": True}, {"RuleIdx": 3, "UseRule": 2},
+            {"RuleIdx": 9, "UseRule": True}])
+
+
 class ModeActivityId(unittest.TestCase):
     """Each sport's WORKOUT menu lists only workouts carrying its ActivityID (HW 2026-09-26)."""
 
@@ -375,6 +396,16 @@ class SyncReinstallsEdits(unittest.TestCase):
         self.assertIn(b'"s": 600', binary)          # still there, not erased
         self.fail_compile = False
         self.assertEqual(self.sync([{"s": 10}])["edited"], [label])   # retried next time
+
+    def test_an_unknown_mode_does_not_stop_the_others(self):
+        # Codex review #19: one workout naming a mode this watch lacks stopped the whole sync.
+        plan = {"entries": [
+            {"date": "2026-10-24", "mode": "Running", "workout": {"name": "Good", "steps": [{"s": 60}]}},
+            {"date": "2026-10-25", "mode": "Ghost", "workout": {"name": "Lost", "steps": [{"s": 60}]}}]}
+        with contextlib.redirect_stdout(io.StringIO()):
+            r = TC.sync(self.link, plan, self.TODAY, write=True, json_out=True)
+        self.assertEqual(r["added"], [TC.entry_label("2026-10-24", "Good")])
+        self.assertEqual([f["name"] for f in r["failed"]], [TC.entry_label("2026-10-25", "Lost")])
 
     def test_a_failed_edit_and_a_new_workout_never_share_a_rule_id(self):
         # Two installed workouts with one rule id: the watch runs the first, whichever is picked.

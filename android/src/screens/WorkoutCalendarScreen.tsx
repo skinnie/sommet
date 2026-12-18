@@ -554,6 +554,9 @@ export default function WorkoutCalendarScreen() {
             {syncResult.pendingCompile.length > 0 && (
               <Text style={[s.desc, { color: theme.warning }]}>{t.workoutCalendarPending}: {syncResult.pendingCompile.join(', ')}</Text>
             )}
+            {(syncResult.failed ?? []).length > 0 && (
+              <Text style={[s.desc, { color: theme.warning }]}>{t.workoutCalendarNoMode}: {syncResult.failed.map((f) => f.name).join(', ')}</Text>
+            )}
             {lastSyncWasWrite && <Text style={[s.desc, { color: theme.primary }]}>{t.workoutCalendarSyncedMsg}</Text>}
           </View>
         )}

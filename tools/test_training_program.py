@@ -111,7 +111,8 @@ class SkipsWhatTheWatchHolds(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp)
         for name, value in (("Link", lambda **kw: self.watch), ("read_flash", self.watch.read_flash),
                             ("send_plan", self.watch.send_plan),
-                            ("read_memory_map", lambda link: {}),
+                            ("read_memory_map", lambda link: {"TrainingProgram": (  # a Peak's map
+                                TP.F.TRAINING_PROGRAM_BASE, TP.F.TRAINING_PROGRAM_REGION_SIZE)}),
                             ("check_memory_map", lambda found: True)):
             self.addCleanup(setattr, TP, name, getattr(TP, name))
             setattr(TP, name, value)

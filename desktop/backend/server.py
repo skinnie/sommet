@@ -9635,13 +9635,27 @@ class Handler(BaseHTTPRequestHandler):
                 flash, layout, info = training_program.build_plan(
                     *training_program.parse_plan(plan))
             ble_bridge.bridge.set_dry_run(False)
+            # A watch with no Today-card area (Traverse, Alpha) gets nothing; a misplaced or
+            # too small one is an error (training_program.card_region_problem, Codex #6).
+            problem = training_program.card_region_problem(
+                training_program.read_memory_map(ble_bridge.bridge), len(layout[0][2]))
+            if problem:
+                if problem[0] == "absent":
+                    # count 0: the page then says nothing is on the time screen and the
+                    # workouts are in the WORKOUT menu - exactly the case here.
+                    return {"ok": True, "written": False, "noCardRegion": True, "count": 0,
+                            "dates": [], "note": problem[1], "transport": "ble"}
+                return {"ok": False, "written": False, "transport": "ble",
+                        "error": problem[1]}
             # Same as the cable tool: cards the watch already holds are not written again on
             # every connection (training_program.watch_holds, desktop audit 2026-10-29).
             if training_program.watch_holds(ble_bridge.bridge, "TrainingProgram",
                                             layout[0][1], layout[0][2]):
                 return {"ok": True, "written": False, "unchanged": True, "transport": "ble",
-                        **info}
+                        **info, **self._plans_on_ble(plan)}
             error = training_program.write_and_verify(ble_bridge.bridge, flash, layout)
+            if error is None:
+                info.update(self._plans_on_ble(plan))
         except (ble_bridge.BleBridgeError, RuntimeError, TimeoutError, ValueError,
                 KeyError, SystemExit) as exc:
             return {"ok": False, "written": False, "transport": "ble", "error": str(exc)}
@@ -9654,6 +9668,23 @@ class Handler(BaseHTTPRequestHandler):
         if error:
             result["error"] = error
         return result
+
+    def _plans_on_ble(self, plan):
+        """After cards are written or found already there over Bluetooth: make sure the
+        watch shows them (its "use training program" flag on), as the cable tool's _plans_on
+        does. Never fails the card write, only reports. {} when clearing or already on."""
+        if plan is None:
+            return {}
+        import ble_settings                                  # noqa: PLC0415
+        model = (ble_bridge.bridge.status().get("device_info") or {}).get("model")
+        try:
+            res = ble_settings.ensure_plans_source(ble_bridge.bridge, model)
+        except Exception as exc:  # noqa: BLE001 - the cards are written; only report
+            res = {"ok": False, "changed": False, "error": str(exc)}
+        if res.get("changed") or not res.get("ok"):
+            return {"plansSourceTurnedOn": bool(res.get("ok")),
+                    "plansSourceError": res.get("error")}
+        return {}
 
     def _handle_trainingprogram_planned_moves(self, body):
         """POST /api/trainingprogram/planned-moves. Body: {entries:[{date, mode, workout,

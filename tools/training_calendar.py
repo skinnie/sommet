@@ -522,7 +522,13 @@ def sync(link, plan, today, write, json_out, auto_start=None):
                    {e.get("mode") for e in to_add}
     modes_touched = []
     for mode_name in sorted(m for m in modes_needed if m):
-        idx = GW.find_mode_index(decoded, mode_name)
+        try:
+            idx = GW.find_mode_index(decoded, mode_name)
+        except SystemExit:
+            # A mode this watch doesn't have (renamed, deleted, or a plan made for another
+            # watch): that workout is already in `failed` above; the others still go on.
+            # Before 2026-12-18 this one lookup stopped the whole sync (Codex review #19).
+            continue
         mode = decoded["exercise_modes"][idx]
         if not any(d.get("Template") == GW.GUIDANCE_TEMPLATE for d in mode.get("Displays", [])):
             mode.setdefault("Displays", []).append(GW.guidance_display())
