@@ -628,19 +628,39 @@ def sync(link, plan, today, write, json_out, auto_start=None):
     for name, base, blob in writes:
         fi = FlashImage(); fi.write(base, blob)
         send_plan(link, fi, [(name, base, blob), ("t", base, None)], commit=False)
-    if new_cm_bytes is not None:
-        # Read back and roll back on a mismatch - a CustomModes write once landed 54 bytes
-        # shifted (2026-08-25, workout_install.py) and scrambled every mode after the target.
-        back = bytes(read_flash(link, cm_base, len(new_cm_bytes), label="CustomModes (verify)"))
-        if back != bytes(new_cm_bytes):
-            restored = roll_back_pair(link, apps_base, current_apps, not apps_unchanged,
-                                      cm_base, current_cm)
-            result.update(ok=False, written=True, autoStart=[], rolledBack=restored)
-            result["error"] = (
-                "sport modes read back wrong after the write; put back the previous workouts "
-                "and sport modes (checked)" if restored else
-                "sport modes read back wrong after the write, and putting back the previous "
-                f"ones did not read back right either. Backups: {apps_backup} and {backup}")
+    # Read back what was written and roll back on a mismatch - a CustomModes write once landed
+    # 54 bytes shifted (2026-08-25, workout_install.py) and scrambled every mode after the
+    # target. The workouts are read back too, and a read that fails is a mismatch as well
+    # (Codex round 2, #9).
+    problem = None
+    try:
+        if not apps_unchanged:
+            back = bytes(read_flash(link, apps_base, len(new_apps_bytes), label="Apps (verify)"))
+            if back[:len(new_apps_bytes)] != bytes(new_apps_bytes):
+                problem = "the workouts read back wrong after the write"
+        if problem is None and new_cm_bytes is not None:
+            back = bytes(read_flash(link, cm_base, len(new_cm_bytes), label="CustomModes (verify)"))
+            if back[:len(new_cm_bytes)] != bytes(new_cm_bytes):
+                problem = "sport modes read back wrong after the write"
+    except (RuntimeError, OSError, TimeoutError) as exc:
+        problem = f"reading the watch back after the write failed ({exc})"
+    apps_left = False
+    if problem:
+        try:
+            restored, apps_left = roll_back_pair(link, apps_base, current_apps, not apps_unchanged,
+                                                 cm_base, current_cm, new_cm_bytes is not None)
+        except (RuntimeError, OSError, TimeoutError):
+            restored = False
+        result.update(ok=False, written=True, autoStart=[], rolledBack=restored)
+        if restored and apps_left:
+            result["error"] = (f"{problem}; put back the previous sport modes (checked). The watch "
+                               "had no workouts before, so the new ones stay")
+        elif restored:
+            result["error"] = f"{problem}; put back the previous workouts and sport modes (checked)"
+        else:
+            result["error"] = (f"{problem}, and putting back the previous ones did not read back "
+                               f"right either. Backups: {apps_backup} and {backup}")
+        if not apps_left:
             print(json.dumps(result) if json_out else f"  !! {result['error']}")
             return result
     # Remember what is on the watch now: new installs get their workout's fingerprint, the
@@ -655,6 +675,9 @@ def sync(link, plan, today, write, json_out, auto_start=None):
         elif name in installed:
             fresh[name] = installed[name]
     save_installed(serial, fresh)
+    if apps_left:                  # rolled back the sport modes only; the workouts stand
+        print(json.dumps(result) if json_out else f"  !! {result['error']}")
+        return result
     result["written"] = bool(writes)
     result["customModesWritten"] = new_cm_bytes is not None
     result["backup"] = backup
@@ -668,22 +691,30 @@ def sync(link, plan, today, write, json_out, auto_start=None):
     return result
 
 
-def roll_back_pair(link, apps_base, old_apps, apps_written, cm_base, old_cm):
-    """Puts the workouts (when this sync wrote them) and the sport modes back as they were
-    before the sync, each as only its used extent, then reads both back. True only when both
-    read back exactly. The two go together: restoring only the sport modes left their rules
-    pointing at the new workout list, where a removed workout shifts every later one (Codex
-    review #9)."""
-    old_cm = bytes(old_cm[:cm.used_extent(old_cm)])
-    pair = [("CustomModes (rollback)", cm_base, old_cm)]
+def roll_back_pair(link, apps_base, old_apps, apps_written, cm_base, old_cm, cm_written=True):
+    """Puts the workouts (when this sync wrote them) and the sport modes (when it wrote them)
+    back as they were before the sync, each as only its used extent, then reads them back.
+    Returns (all put back and read back exactly, workouts left as written). The two go
+    together: restoring only the sport modes left their rules pointing at the new workout
+    list, where a removed workout shifts every later one (Codex review #9).
+    A watch that had no workouts at all (an erased Apps directory, count 0xFFFF) can't be
+    given that back as a used extent - the rollback crashed on it (Codex round 2, N1). Its old
+    sport modes had no rule to point at a workout, so they go back alone and the new
+    workouts stay."""
+    pair, apps_left = [], False
     if apps_written:
-        old_apps = bytes(old_apps[:apps_used_extent(old_apps)])
-        pair.insert(0, ("Apps (rollback)", apps_base, old_apps))
+        if struct.unpack_from("<H", bytes(old_apps[:2]), 0)[0] == 0xFFFF:
+            apps_left = True
+        else:
+            pair.append(("Apps (rollback)", apps_base, bytes(old_apps[:apps_used_extent(old_apps)])))
+    if cm_written or (apps_written and not apps_left):
+        pair.append(("CustomModes (rollback)", cm_base, bytes(old_cm[:cm.used_extent(old_cm)])))
     for name, base, blob in pair:
         fi = FlashImage(); fi.write(base, blob)
         send_plan(link, fi, [(name, base, blob), ("t", base, None)], commit=False)
-    return all(bytes(read_flash(link, base, len(blob), label=name.replace("rollback", "verify")))
-               [:len(blob)] == blob for name, base, blob in pair)
+    ok = all(bytes(read_flash(link, base, len(blob), label=name.replace("rollback", "verify")))
+             [:len(blob)] == blob for name, base, blob in pair)
+    return ok, apps_left
 
 
 def remove_native_entry(current_apps_bytes, name):
@@ -706,14 +737,54 @@ def remove(link, name, write, json_out):
         return result
     result = {"ok": True, "removed": [name], "appsBytes": len(new_apps_bytes), "written": False}
     result["remaining"] = [e["name"] for e in apps.decode(new_apps_bytes)]
+    # A rule points at a workout by its place in the list: taking one out moves the later ones
+    # up, so the sport modes' rules follow them by name, and a rule for the removed one goes
+    # (Codex round 2, #8 - only replacing remapped them).
+    cm_base, cm_size = mm["CustomModes"]
+    current_cm = read_flash(link, cm_base, cm_size, label="CustomModes")
+    decoded = cm.decode(current_cm)
+    before = json.dumps([m.get("Rules") for m in decoded["exercise_modes"]])
+    GW.remap_rules(decoded, apps.decode(current_apps), apps.decode(new_apps_bytes))
+    new_cm_bytes = None
+    if json.dumps([m.get("Rules") for m in decoded["exercise_modes"]]) != before:
+        new_cm_bytes = cmw.build_custom_modes_body(decoded, decoded.get("format_type", 2))
+        if cm.check_field_type_shortcut_invariant(new_cm_bytes):
+            result = {"ok": False, "error": "the sport modes would not be valid after moving "
+                                            "their rules; nothing was changed"}
+            print(json.dumps(result) if json_out else f"refused: {result['error']}")
+            return result
+        result["rulesMoved"] = True
     if write:
-        backup = str(backup_path("Apps_pre_remove", watch_serial(link)))
+        serial = watch_serial(link)
+        backup = str(backup_path("Apps_pre_remove", serial))
         pathlib.Path(backup).write_bytes(bytes(current_apps))
         result["backup"] = backup
-        fi = FlashImage(); fi.write(apps_base, new_apps_bytes)
-        send_plan(link, fi, [("Apps", apps_base, new_apps_bytes), ("t", apps_base, None)],
-                  commit=False)
+        writes = [("Apps", apps_base, new_apps_bytes)]
+        if new_cm_bytes is not None:
+            cm_backup = str(backup_path("CustomModes_pre_remove", serial))
+            pathlib.Path(cm_backup).write_bytes(bytes(current_cm))
+            result["customModesBackup"] = cm_backup
+            writes.append(("CustomModes", cm_base, new_cm_bytes))
+        for region, base, blob in writes:
+            fi = FlashImage(); fi.write(base, blob)
+            send_plan(link, fi, [(region, base, blob), ("t", base, None)], commit=False)
         result["written"] = True
+        try:
+            wrong = [region for region, base, blob in writes
+                     if bytes(read_flash(link, base, len(blob), label=f"{region} (verify)"))[:len(blob)]
+                     != bytes(blob)]
+        except (RuntimeError, OSError, TimeoutError) as exc:
+            wrong = [f"read-back failed ({exc})"]
+        if wrong:
+            try:
+                restored, _left = roll_back_pair(link, apps_base, current_apps, True, cm_base,
+                                                 current_cm, new_cm_bytes is not None)
+            except (RuntimeError, OSError, TimeoutError):
+                restored = False
+            result.update(ok=False, rolledBack=restored,
+                          error=f"{', '.join(wrong)} read back wrong after the removal; "
+                                + ("put back as before (checked)" if restored else
+                                   f"putting it back did not check out. Backup: {backup}"))
     if json_out:
         print(json.dumps(result))
     else:

@@ -906,6 +906,14 @@ def main():
             print(f"REFUSING: {msg}", file=sys.stderr)
             _json_result(args, {"ok": False, "error": msg})
             return 3
+        if args.write and not known:
+            # A write needs the watch's own limits: a model missing from the table used to
+            # get the caller's or the Peak's (Codex round 2, #2). Reading still works.
+            msg = (f"this watch's model ({watch_model or 'not read'}) has no sport-mode table "
+                   "here, so nothing was changed")
+            print(f"REFUSING: {msg}", file=sys.stderr)
+            _json_result(args, {"ok": False, "error": msg})
+            return 3
         region = read_memory_map(link).get("CustomModes")
         # FIXED alongside the above: read_memory_map() returns {name: (base, size)}
         # tuples (see its own docstring/write_nav.py), not a {"base":..., "size":...}

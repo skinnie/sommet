@@ -1049,17 +1049,31 @@ def poi_count(link):
     return int.from_bytes(reply[:4], "little")
 
 
+class PoiCountUnknown(RuntimeError):
+    """The watch would not say how many POIs it holds, even when asked again. Not a mismatch:
+    nothing may be cleared or rewritten on the strength of it (Codex round 2, N3)."""
+
+
+def poi_count_settled(link, tries=3):
+    """poi_count(), asked up to `tries` times while the reply is short. None only in a dry
+    run or when every reply was short."""
+    for _ in range(tries):
+        held = poi_count(link)
+        if held is not None or link.dry_run:
+            return held
+    return None
+
+
 def check_poi_count(link, expected):
     """After POIs were put back: says so when the watch holds a different number. 0x0b25 acks
     even what it did not store, so the count is the only proof. True when it matches or there
     is no watch to ask (dry-run)."""
-    held = poi_count(link)
+    held = poi_count_settled(link)
     if held == expected or (held is None and link.dry_run):
         return True
     if held is None:   # a real watch that did not answer: unproven, never "fine" (Codex #20)
-        print(f"!! the watch did not say how many POIs it holds; {expected} were put back "
-              "but that could not be checked")
-        return False
+        raise PoiCountUnknown(f"the watch did not say how many POIs it holds, so the {expected} "
+                              "POIs written could not be checked")
     print(f"!! the watch holds {held} POIs, {expected} were put back")
     return False
 
@@ -1350,7 +1364,7 @@ def run_addpoi(args):
     except ValueError as e:
         raise SystemExit(f"addpoi: {e}")
     entry, with_altitude = poi_format(link)
-    before = poi_count(link)
+    before = poi_count_settled(link)
     if before is not None and before >= F.POI_MAX:
         print(f"!! {F.poi_full_words(before)}")
         return 1
@@ -1360,7 +1374,7 @@ def run_addpoi(args):
     # Only the new record: 0x0b25 appends (see poi_write_payload_add). It also acks when it
     # stored nothing, so the count is what says the POI is there.
     link.command(CMD_POI_WRITE, poi_write_payload_add(b"", record, entry))
-    after = poi_count(link)
+    after = poi_count_settled(link)
     if not link.dry_run and (before is None or after is None):
         # A short count reply turned the check off and the add read as done (Codex #20).
         print("!! the watch did not say how many POIs it holds, so the new POI could not be "
@@ -1445,9 +1459,9 @@ def set_poi_records(link, records, entry=POI_ENTRY):
     (poi_entry_payloads, the order that kept André's list in order on 2026-10-25), and the
     count must match. Raises RuntimeError when a step does not hold."""
     link.command(CMD_POI_CLEAR, b"")
-    left = poi_count(link)
-    if left is None and not link.dry_run:
-        raise RuntimeError("the watch did not say how many POIs it holds after emptying the list")
+    # The list is emptied now: an unknown count here must not stop the write-back, or the watch
+    # is left with no POIs (Codex round 2, N3). The count after the write still decides.
+    left = poi_count_settled(link)
     if left not in (None, 0):
         raise RuntimeError(f"the watch still holds {left} POIs after emptying the list")
     for payload in poi_entry_payloads(list(reversed(records)), entry):
@@ -1501,6 +1515,11 @@ def put_pois_back_safely(link, pois, backup=None):
         if back is not None:
             return back, None
         first = "the watch did not keep every POI put back"
+    except PoiCountUnknown as e:
+        # The POIs went back; only the count is missing. Clearing them to try again could leave
+        # the watch with none (Codex round 2, N3): say so and stop.
+        where = f" A copy of them is saved in {backup}." if backup else ""
+        return None, f"{e}; they were left as they are.{where}"
     except (RuntimeError, TimeoutError, OSError) as e:
         first = str(e)
     records = poi_records_of(pois)
@@ -2327,7 +2346,8 @@ def main():
             link.command(CMD_POI_WRITE, payload)
         if payloads:
             print(f"  set POIs: {len(set_list)} written into the cleared region")
-            check_poi_count(link, len(set_list))
+            if not check_poi_count(link, len(set_list)):   # a wrong count fails the run (#20)
+                raise RuntimeError(f"the watch did not keep the {len(set_list)} POIs set")
         else:
             print(f"  set POIs: empty list -> all POIs cleared")
     else:

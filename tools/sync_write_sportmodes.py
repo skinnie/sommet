@@ -43,7 +43,7 @@ def put_back_pair(link, old_apps, old_cm, apps_written):
     old_c = bytes(old_cm[:cm.used_extent(old_cm)])
     pair = [("CustomModes", F.CUSTOM_MODES_BASE, old_c)]
     if apps_written:
-        if struct.unpack_from("<H", old_apps, 0)[0] in (0x0000, 0xFFFF):
+        if struct.unpack_from("<H", old_apps, 0)[0] == 0xFFFF:
             return False
         old_a = bytes(old_apps[:apps_used_extent(old_apps)])
         pair.insert(0, ("Apps", F.APPS_BASE, old_a))

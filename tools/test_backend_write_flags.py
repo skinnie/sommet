@@ -44,6 +44,7 @@ class SerialNotLogged(unittest.TestCase):
     def test_no_log_line_prints_the_selected_serial(self):
         src = (HERE.parent / "desktop" / "backend" / "server.py").read_text(encoding="utf-8")
         self.assertNotRegex(src, r"print\(.*\{SELECTED_SERIAL\}")
+        self.assertNotIn("bus: {present}", src)   # Codex round 2: the heal line listed serials
 
 
 if __name__ == "__main__":

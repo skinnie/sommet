@@ -39,5 +39,9 @@ describe('firmware file checks', () => {
     const bad = buf.slice();
     bad[bad.length - 612] ^= 0xff;
     expect(containerProblem(bad, 'Emu')).toContain('damaged block');
+    expect(containerProblem(buf.slice(0, buf.length - 612), 'Emu')).toContain('last block');
+    const cut = buf.length - 612 * 3531 + 612 * 100;
+    const gap = new Uint8Array([...buf.slice(0, cut), ...buf.slice(cut + 612 * 4)]);
+    expect(containerProblem(gap, 'Emu')).toContain('missing blocks');
   });
 });

@@ -35,6 +35,46 @@ class WatchdogWithoutAlarm(unittest.TestCase):
         self.assertLess(time.monotonic() - t0, 3)
 
 
+
+class RestartWaitsForTheStuckCall(unittest.TestCase):
+    """Codex round 2, N4: after a Windows watchdog timeout the restart closed the device while
+    the old call was still inside the driver, and could start a second transfer."""
+
+    def setUp(self):
+        p = mock.patch.object(fw, "HAVE_ALARM", False)
+        p.start()
+        self.addCleanup(p.stop)
+        fw._LEFT_BEHIND.clear()
+        self.addCleanup(fw._LEFT_BEHIND.clear)
+
+    def stuck_call(self):
+        import threading
+        release = threading.Event()
+        with self.assertRaises(fw.ChunkStall):
+            fw.watched(0.2, release.wait)
+        self.addCleanup(release.set)
+        return release
+
+    def test_a_call_still_stuck_stops_the_restart_before_closing(self):
+        self.stuck_call()
+        closed = []
+
+        class Dev:
+            def close(self):
+                closed.append(1)
+
+        class L:
+            device = Dev()
+        with mock.patch.object(fw, "SETTLE_S", 0.2), self.assertRaises(fw.StillBusy):
+            fw.reopen(L())
+        self.assertEqual(closed, [])
+
+    def test_a_call_that_came_back_lets_the_restart_go_on(self):
+        release = self.stuck_call()
+        release.set()
+        fw.settle_left_behind(wait=2)
+        self.assertEqual(fw._LEFT_BEHIND, [])
+
 class WatchdogWithAlarm(unittest.TestCase):
     @unittest.skipUnless(fw.HAVE_ALARM, "no SIGALRM on this platform")
     def test_hang_becomes_chunk_stall(self):

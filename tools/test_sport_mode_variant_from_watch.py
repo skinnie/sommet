@@ -63,6 +63,15 @@ class VariantFromWatch(unittest.TestCase):
         self.assertIn("Jabiru", res["error"])
         send.assert_not_called()
 
+    def test_a_model_without_a_table_gets_no_write(self):
+        # Codex round 2, #2: an unknown model fell back to the caller's or the Peak's limits.
+        for model in ("Mystery", None):
+            code, res, send = run(["--create", "X", "--activity", "3", "--write"], model)
+            self.assertEqual((code, res["ok"]), (3, False))
+            self.assertIn("no sport-mode table", res["error"])
+            send.assert_not_called()
+        code, res, send = run(["--create", "X", "--activity", "3"], "Mystery")   # dry run still fine
+        self.assertNotEqual(code, 3)
 
 class AreaSize(unittest.TestCase):
     """Codex review #4: a sport-mode body was sent past the watch's CustomModes area, and a

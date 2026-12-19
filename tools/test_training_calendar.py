@@ -64,6 +64,64 @@ class RemoveNativeEntry(unittest.TestCase):
             TC.remove_native_entry(region(("Sunrise", 0)), "Nope")
 
 
+class RemoveKeepsRulesOnTheirWorkout(unittest.TestCase):
+    """Codex round 2, #8: removing one workout on its own wrote only Apps, so a rule for a
+    later workout pointed one place too far and ran another workout."""
+
+    def setUp(self):
+        self.apps = bytearray(region(("Sunrise", 0), ("Light workout", 1), ("26/09_W4", 1),
+                                     ("28/09_W4", 1)) + b"\xff" * 64)
+        self.decoded = {"format_type": 2, "exercise_modes": [{
+            "Settings": {"Name": "Running", "ActivityID": 3},
+            "Rules": [{"RuleIdx": 1}, {"RuleIdx": 3}], "Displays": []}]}
+        self.cm = b"OLDCM---"
+        self.writes = []
+        built = []
+
+        def send(link, fi, parts, commit=False):
+            for name, base, blob in parts:
+                if blob is not None:
+                    self.writes.append(name)
+                    if base == 0x2000:
+                        self.apps[:len(blob)] = blob
+                    else:
+                        self.cm = bytes(blob)
+
+        def read(link, base, size, label=None):
+            return bytes(self.apps[:size]) if base == 0x2000 else self.cm[:size]
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp)
+        for mod, name, value in [
+                (TC, "read_memory_map", lambda link: {"CustomModes": (0x1000, 12288),
+                                                      "Apps": (0x2000, 200000)}),
+                (TC, "read_flash", read), (TC, "send_plan", send),
+                (TC, "watch_serial", lambda link: "8A15TEST"),
+                (TC, "BACKUP_DIR", pathlib.Path(tmp)),
+                (TC.cm, "decode", lambda blob: json.loads(json.dumps(self.decoded))),
+                (TC.cm, "used_extent", lambda blob: len(blob)),
+                (TC.cm, "check_field_type_shortcut_invariant", lambda blob: None),
+                (TC.cmw, "build_custom_modes_body",
+                 lambda d, ft: built.append(d) or json.dumps(d).encode())]:
+            self.addCleanup(setattr, mod, name, getattr(mod, name))
+            setattr(mod, name, value)
+        self.built = built
+
+    def run_remove(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return TC.remove(object(), "Light workout", write=True, json_out=True)
+
+    def test_the_later_workouts_rule_moves_with_it_and_the_removed_ones_goes(self):
+        r = self.run_remove()
+        self.assertEqual((r["ok"], r.get("rulesMoved")), (True, True))
+        self.assertEqual(self.writes, ["Apps", "CustomModes"])
+        self.assertEqual(self.built[-1]["exercise_modes"][0]["Rules"], [{"RuleIdx": 2}])
+
+    def test_no_rule_touched_writes_apps_only(self):
+        self.decoded["exercise_modes"][0]["Rules"] = []
+        r = self.run_remove()
+        self.assertEqual((r["ok"], self.writes), (True, ["Apps"]))
+
+
 def plan(*dates):
     return [{"date": d, "mode": "Running", "workout": {"name": f"W{d[-2:]}"}} for d in dates]
 
@@ -562,6 +620,44 @@ class RollbackPutsBackThePair(SyncReinstallsEdits):
         self.assertEqual(self.apps[:8], before[:8])          # the old workout list is back
         self.assertEqual(self.cm[:8], b"OLDCM---")
         self.assertEqual(TC.load_installed("8A15TEST"), {})   # nothing recorded as installed
+
+    def test_a_first_install_on_an_erased_list_rolls_back_without_crashing(self):
+        # Codex round 2, N1: an erased Apps directory (count 0xFFFF) crashed the rollback
+        # before anything was put back.
+        self.apps = b"\xff" * 72
+        r = self.sync([{"s": 600}])
+        self.assertEqual((r["ok"], r["rolledBack"]), (False, True))
+        self.assertNotIn("Apps (rollback)", self.writes)
+        self.assertIn("CustomModes (rollback)", self.writes)
+        self.assertEqual(self.cm[:8], b"OLDCM---")
+        self.assertIn("new ones stay", r["error"])
+        self.assertEqual(list(TC.load_installed("8A15TEST")), [TC.entry_label("2026-10-24", "Test")])
+
+    def test_a_read_back_that_fails_still_rolls_back(self):
+        real = TC.read_flash
+        calls = []
+        def failing(link, base, size, label=None):
+            if label == "CustomModes (verify)" and not calls:
+                calls.append(1)
+                raise RuntimeError("no reply")
+            return real(link, base, size, label)
+        TC.read_flash = failing
+        self.garble = 0
+        r = self.sync([{"s": 600}])
+        self.assertEqual((r["ok"], r["rolledBack"]), (False, True))
+        self.assertIn("failed (no reply)", r["error"])
+        self.assertIn("Apps (rollback)", self.writes)
+
+    def test_workouts_that_read_back_wrong_roll_back_too(self):
+        self.garble = 0
+        real = TC.read_flash
+        def wrong_apps(link, base, size, label=None):
+            data = real(link, base, size, label)
+            return (b"\x09" + data[1:]) if label == "Apps (verify)" else data
+        TC.read_flash = wrong_apps
+        r = self.sync([{"s": 600}])
+        self.assertFalse(r["ok"])
+        self.assertIn("workouts read back wrong", r["error"])
 
     def test_a_rollback_that_reads_back_wrong_says_so(self):
         self.rollback_lands = False

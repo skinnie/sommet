@@ -165,6 +165,30 @@ def install_watchdog():
         signal.signal(signal.SIGALRM, _watchdog)
 
 
+_LEFT_BEHIND = []          # worker threads still inside a USB call after their watchdog fired
+SETTLE_S = 30.0            # how long a restart waits for such a call to come back
+
+
+class StillBusy(RuntimeError):
+    """A USB call that timed out has not come back: the device can't be closed and used again
+    safely, so the restart stops (Codex round 2, N4). The watch stays in BSL."""
+
+
+def settle_left_behind(wait=None):
+    """Before the device is closed for a restart: wait for every call left behind by the
+    Windows watchdog to return. StillBusy if one is still running after `wait` seconds -
+    closing the handle under it, then streaming again, could leave two transfers going."""
+    wait = SETTLE_S if wait is None else wait
+    while _LEFT_BEHIND:
+        t = _LEFT_BEHIND[0]
+        t.join(wait)
+        if t.is_alive():
+            raise StillBusy("a USB call to the watch did not come back, so the transfer was not "
+                            "restarted. The watch stays in its update mode (BSL): unplug and "
+                            "replug it, then run the update again to finish")
+        _LEFT_BEHIND.pop(0)
+
+
 def _watched_thread(seconds, fn, *args, **kwargs):
     """Windows watchdog: run fn in a worker thread and give up after `seconds`. A blocked
     hidapi call can't be interrupted from here, so the worker is left behind; the caller's
@@ -181,6 +205,7 @@ def _watched_thread(seconds, fn, *args, **kwargs):
     t.start()
     t.join(seconds)
     if t.is_alive():
+        _LEFT_BEHIND.append(t)
         raise ChunkStall("watchdog fired")
     if "error" in box:
         raise box["error"]
@@ -207,6 +232,7 @@ def reopen(link):
     USB re-enumeration (the device drops off the bus and comes back with a new address and
     a new iProduct string), so the old handle is stale afterwards - it must be reopened,
     exactly as SuuntoLink re-reads all descriptors after 0x0202."""
+    settle_left_behind()
     try:
         link.device.close()
     except Exception:

@@ -5952,7 +5952,8 @@ class Handler(BaseHTTPRequestHandler):
                 SELECTED_PRODUCT_ID, SELECTED_SERIAL = present[0]
             else:
                 SELECTED_PRODUCT_ID, SELECTED_SERIAL = None, None
-            _log_pin(f"heal (bus: {present})")
+            _log_pin("heal (bus: "
+                     f"{[(pid, _serial_label(ser)) for pid, ser in present]})")  # no serials (#22)
 
     def _handle_device_select(self, body):
         """POST /api/device/select {"productId": int|null, "serial": str?} - pin which watch
@@ -9815,7 +9816,7 @@ class Handler(BaseHTTPRequestHandler):
         import workout as W  # noqa: E402  (tools/workout.py: expand_steps)
 
         auto_start = bool(body.get("autoStart"))
-        items, resolution, guided = [], [], []
+        items, resolution, guided, deferred = [], [], [], []
         for e in entries:
             wk = e["workout"]
             try:
@@ -9834,6 +9835,12 @@ class Handler(BaseHTTPRequestHandler):
             metres = sum(int(s["duration"]["value"]) for s in steps
                          if s.get("duration", {}).get("durationName") == "distance")
             mode_name = str(e.get("mode") or "").strip().lower()
+            if not mode_name and not watch_modes:
+                # No sport named and the watch's modes could not be read: the calendar sync
+                # may put this workout on another sport than its own, so no card is guessed
+                # (Codex round 2, #18). The next sync with the modes read makes it.
+                deferred.append(e["date"])
+                continue
             if not mode_name and watch_modes:
                 # No sport named: the same default the calendar sync gives the workout itself
                 # (training_calendar.pick_default_mode), so the card and the rule agree (#18).
@@ -9885,6 +9892,11 @@ class Handler(BaseHTTPRequestHandler):
             resolution.append({"date": e["date"], "mode": e.get("mode") or "", "activityId": activity_id,
                                "activityIdFrom": how})
 
+        if deferred and not items:
+            # Every card waits for the sport modes: never clear the cards already there.
+            self._send_json(200, {"ok": True, "written": False, "count": 0, "dates": [],
+                                  "items": [], "guided": guided, "cardDeferred": deferred})
+            return
         # A preview opens no watch at all, so only a real write takes the Bluetooth path.
         ble_write = _flag(body, "write") and use_ble()
         if ble_write:
@@ -9925,6 +9937,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         result["items"] = items
         result["guided"] = guided
+        if deferred:
+            result["cardDeferred"] = deferred
         result["autoStart"] = auto_start
         result["activityIdSource"] = activity_source
         result["resolution"] = resolution

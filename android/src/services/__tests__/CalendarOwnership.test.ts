@@ -62,7 +62,7 @@ jest.mock('../WatchBackup', () => ({ saveWatchBackup: jest.fn(async () => '/file
 jest.mock('../GuidedWorkoutCore', () => ({
   ...jest.requireActual('../GuidedWorkoutCore'),
   modeActivityId: () => 3,
-  findModeIndex: () => 0,
+  findModeIndex: (_d: unknown, name: string) => { if (name === 'Ghost') throw new Error('no mode'); return 0; },
   ensureGuidanceDisplay: (decoded: unknown) => ({ decoded, added: false }),
 }));
 
@@ -167,4 +167,21 @@ test('without the serial nothing is recorded and nothing upcoming outside the pl
   const r = await sync([], new Date(2026, 10, 1));
   expect(r).toMatchObject({ removed: [], othersKept: [pcs] });
   expect(mockFiles.size).toBe(0);
+});
+
+// Codex round 2, N2: an edit naming a sport mode this watch lacks took the old version off and
+// then skipped the new one, so the workout vanished from the watch.
+test('an edit naming a missing sport mode keeps the version already on the watch', async () => {
+  mockFlash = fakeAppsRegion([]);
+  const own = entryLabel('2026-11-02', 'Tablet run');
+  const today = new Date(2026, 10, 1);
+  await sync([{ date: '2026-11-02', mode: 'Running', workoutName: 'Tablet run', compiled }], today);
+  const before = decodeApps(mockFlash).find((e) => e.name === own)!.binary;
+  const edited = { ...compiled, binary: new Uint8Array([...compiled.binary.slice(0, 16), 9, 9,
+    ...compiled.binary.slice(18)]) };
+  const r = await sync([{ date: '2026-11-02', mode: 'Ghost', workoutName: 'Tablet run', compiled: edited }], today);
+  expect(r!.removed).toEqual([]);
+  expect(r!.failed.map((f) => f.name)).toEqual([own]);
+  expect(r!.failed[0].error).toContain('edit not sent');
+  expect(Array.from(decodeApps(mockFlash).find((e) => e.name === own)!.binary)).toEqual(Array.from(before));
 });

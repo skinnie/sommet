@@ -37,10 +37,15 @@ DELETED = "deleted.json"
 CLIMB_RULE = "route_elevation_m"
 
 
+def _rows_ok(items):
+    """Every row a dict with a string id: an index with one bad row is damaged as a whole and
+    kept aside, never trimmed on the next save (Codex round 2, #15)."""
+    return all(isinstance(r, dict) and isinstance(r.get("id"), str) for r in items)
+
+
 def _index(d):
-    """The Library's routes; [] only when there is no index yet (library_file.read_json)."""
-    return [r for r in library_file.read_json(os.path.join(d, INDEX), list)
-            if isinstance(r, dict) and "id" in r]
+    """The Library's routes; [] when there is no index yet (library_file.read_json)."""
+    return library_file.read_json(os.path.join(d, INDEX), list, _rows_ok)
 
 
 def _write_index(d, items):
@@ -130,7 +135,8 @@ def _save(d, name, gpx):
 
 def deleted(d):
     """[{id, at}] of the routes deleted here (seconds)."""
-    return library_file.read_json(os.path.join(d, DELETED), list)
+    return library_file.read_json(os.path.join(d, DELETED), list,
+                                  lambda v: all(isinstance(t, dict) for t in v))
 
 
 def write_deleted(d, items):
@@ -180,14 +186,16 @@ def delete(d, rid):
 
 
 def _delete(d, rid):
+    # The deletion history first: if it can't be read, nothing is removed (Codex round 2, N6).
+    gone = deleted(d)
     items, r = _find(d, rid)
     items = [x for x in items if x["id"] != rid]
-    try:
+    _write_index(d, items)
+    write_deleted(d, gone + [{"id": rid, "at": int(time.time())}])
+    try:                         # the GPX goes last: a failure above leaves it in place
         os.remove(os.path.join(d, rid + ".gpx"))
     except OSError:
         pass
-    _write_index(d, items)
-    write_deleted(d, deleted(d) + [{"id": rid, "at": int(time.time())}])
     return {"ok": True}
 
 

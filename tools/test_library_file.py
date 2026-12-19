@@ -51,8 +51,47 @@ class Damaged(unittest.TestCase):
 
     def test_a_damaged_deleted_list_is_kept(self):
         self.write("deleted.json", "{oops")
-        self.assertEqual(route_library.deleted(self.d), [])
+        self.assertEqual(route_library.deleted(self.d), [])      # a reader leaves it
+        self.assertEqual(len(self.aside()), 0)
+        with library_file.locked(self.d):                        # a writer keeps it aside
+            self.assertEqual(route_library.deleted(self.d), [])
         self.assertEqual(len(self.aside()), 1)
+
+    def test_a_reader_without_the_lock_leaves_a_damaged_index_in_place(self):
+        # Codex round 2, N7: an unlocked reader moved a just-repaired index out of service.
+        self.write("index.json", "[{oops")
+        self.assertEqual(route_library._index(self.d), [])
+        self.assertEqual(self.aside(), [])
+        self.assertTrue(os.path.exists(os.path.join(self.d, "index.json")))
+
+    def test_one_bad_row_keeps_the_whole_index_aside(self):
+        self.write("index.json", json.dumps([{"id": "1-a", "name": "Old"}, {"name": "no id"}]))
+        route_library.save(self.d, "New", GPX.format(n=1))
+        self.assertEqual(len(self.aside()), 1)
+
+    def test_a_poi_list_of_the_wrong_type_is_kept_aside(self):
+        self.write("index.json", json.dumps({"version": 1, "pois": {"a": 1}, "deleted": []}))
+        poi_library.save_poi(self.d, "Gare", 50.63, 3.07)
+        self.assertEqual(len(self.aside()), 1)
+
+    def test_two_copies_aside_in_one_second_both_stay(self):
+        for _ in range(2):
+            self.write("index.json", "[{oops")
+            with library_file.locked(self.d):
+                route_library._index(self.d)
+        self.assertEqual(len(self.aside()), 2)
+
+    @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "needs file permissions")
+    def test_an_unreadable_deletion_history_stops_a_delete_before_anything_goes(self):
+        # Codex round 2, N6: the GPX and its index row went, then the history read failed.
+        rid = route_library.save(self.d, "Keep", GPX.format(n=1))["id"]
+        self.write("deleted.json", "[]")
+        os.chmod(os.path.join(self.d, "deleted.json"), 0)
+        self.addCleanup(os.chmod, os.path.join(self.d, "deleted.json"), 0o600)
+        with self.assertRaises(PermissionError):
+            route_library.delete(self.d, rid)
+        self.assertTrue(os.path.exists(os.path.join(self.d, rid + ".gpx")))
+        self.assertEqual([r["id"] for r in route_library._index(self.d)], [rid])
 
     @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "needs file permissions")
     def test_an_unreadable_index_stops_the_save(self):
@@ -79,14 +118,27 @@ class TwoSavesAtOnce(unittest.TestCase):
         self.assertEqual([p.wait(timeout=60) for p in procs], [0] * 8)
         names = sorted(r["name"] for r in route_library._index(self.d))
         self.assertEqual(names, sorted(f"Route {n}" for n in range(8)))
-        self.assertFalse(os.path.exists(os.path.join(self.d, library_file.LOCK_NAME)))
 
-    def test_a_lock_left_by_a_dead_process_is_taken_over(self):
-        lock = os.path.join(self.d, library_file.LOCK_NAME)
-        pathlib.Path(lock).touch()
-        os.utime(lock, (0, 0))
-        with library_file.locked(self.d):
+    def test_a_lock_held_by_a_dead_process_is_free_again(self):
+        code = ("import sys, os; sys.path.insert(0, %r); import library_file as L; "
+                "cm = L.locked(sys.argv[1]); cm.__enter__(); os._exit(0)" % str(HERE))
+        self.assertEqual(subprocess.run([sys.executable, "-c", code, self.d], timeout=30).returncode, 0)
+        with library_file.locked(self.d, timeout=2):
             pass
+
+    def test_a_slow_writer_keeps_its_lock(self):
+        # Codex round 2, N5: the old lock was taken over after 120 s from a live writer.
+        code = ("import sys, time; sys.path.insert(0, %r); import library_file as L\n"
+                "with L.locked(sys.argv[1]):\n    print('in', flush=True); time.sleep(3)"
+                % str(HERE))
+        p = subprocess.Popen([sys.executable, "-c", code, self.d], stdout=subprocess.PIPE, text=True)
+        self.assertEqual(p.stdout.readline().strip(), "in")
+        lock = os.path.join(self.d, library_file.LOCK_NAME)
+        os.utime(lock, (0, 0))                         # however old the file looks
+        with self.assertRaises(TimeoutError):
+            with library_file.locked(self.d, timeout=0.5):
+                pass
+        p.wait(timeout=30)
 
     def test_a_busy_library_times_out_instead_of_writing(self):
         with library_file.locked(self.d):

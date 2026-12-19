@@ -158,9 +158,15 @@ export async function syncCalendar(
       const label = entryLabel(e.date, e.workoutName);
       if (!byLabel.has(label)) byLabel.set(label, e);
     }
+    const hasMode = (name: string) => {
+      try { findModeIndex(cmDecoded, name); return true; } catch { return false; }
+    };
+    // An edited workout whose new version can't go on (its sport mode isn't on this watch)
+    // keeps the version already there: it used to be taken off first and then skipped, so the
+    // watch lost it (Codex round 2, N2). The desktop puts the old block back the same way.
     const stale = staleKept(existing, keptRawBlocks, (label) => {
       const e = byLabel.get(label);
-      return e?.compiled ? installable(e).binary : null;
+      return e?.compiled && hasMode(e.mode) ? installable(e).binary : null;
     });
     if (stale.length) {
       const goes = new Set(stale.map((e) => e.rawBlock));
@@ -175,10 +181,15 @@ export async function syncCalendar(
     // A workout naming a sport mode this watch doesn't have (renamed, deleted, or a plan made
     // for another watch) is left out and reported; the others still go on (desktop
     // training_calendar: Codex review #19 - one such mode used to stop the whole sync).
-    const hasMode = (name: string) => {
-      try { findModeIndex(cmDecoded, name); return true; } catch { return false; }
-    };
     const failed: { name: string; error: string }[] = [];
+    // The edits held back above: the old version stays, and the list says why the new one didn't go.
+    for (const e of staleKept(existing, keptRawBlocks, (label) => {
+      const p = byLabel.get(label);
+      return p?.compiled && !hasMode(p.mode) ? installable(p).binary : null;
+    })) {
+      failed.push({ name: e.name,
+        error: `edit not sent, no sport mode named ${JSON.stringify(byLabel.get(e.name)!.mode)} on this watch` });
+    }
     const ready = toAdd.filter((e) => (e as CalendarPlanEntry).compiled).filter((e) => {
       if (hasMode(e.mode)) return true;
       failed.push({ name: entryLabel(e.date, e.workoutName),

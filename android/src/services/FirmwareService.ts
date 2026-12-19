@@ -104,11 +104,21 @@ export function containerProblem(buf: Uint8Array, expectModel?: string): string 
   if (start < 0) return 'the firmware file has no block table: damaged or not a watch firmware';
   if ((n - start) % SFI2_BLOCK !== 0) return 'the firmware file ends inside a block: the download was cut off';
   const parts = new Set<number>();
+  const u16 = (o: number) => dec(o) | (dec(o + 1) << 8);
+  let seq = -1, lastPart = 0, lastLow = 0;
   for (let off = start; off < n; off += SFI2_BLOCK) {
     if (!sigAt(off)) return `the firmware file has a damaged block at byte ${32 + off}`;
-    parts.add(dec(off + 6) | (dec(off + 7) << 8));
+    const no = u16(off + 12);
+    if (seq >= 0 && no !== seq + 1) return `the firmware file is missing blocks after block ${seq}`;
+    seq = no;
+    lastPart = u16(off + 6);
+    lastLow = u16(off + 18);
+    parts.add(lastPart);
   }
   if (!parts.has(0x104) || !parts.has(0x107)) return 'the firmware file is missing part of the firmware';
+  // Blocks numbered one after another, the last one the watch program's top page (part 0x104 at
+  // 0x?7E00) in every file on hand: a file cut at a block boundary is caught (Codex round 2, #10).
+  if (lastPart !== 0x104 || lastLow !== 0x7e00) return "the firmware file does not end with the watch program's last block: cut off?";
   const model = containerModel(buf);
   if (expectModel && model !== expectModel) return `this firmware file is for ${model}, not for ${expectModel}`;
   return null;

@@ -21,7 +21,8 @@ import sys
 
 import ambit_format as F
 from write_nav import (
-    CMD_POI_WRITE, _pid, build_poi_record, poi_count, poi_format, poi_write_payload_add, read_pois,
+    CMD_POI_WRITE, _pid, build_poi_record, poi_count, poi_count_settled, poi_format,
+    poi_write_payload_add, read_pois,
     remove_pois, show_entries,
 )
 
@@ -72,7 +73,7 @@ def add_poi(link, name, lat, lon, type_=None, elevation=None):
     """The BLE path for POST /api/pois - same algorithm as `write_nav.run_addpoi()`: send
     only the new record (0x0b25 appends) and check the count (0x0b02) went up by one.
     Never touches Waypoints/Routes flash and needs no commit."""
-    before = poi_count(link)
+    before = poi_count_settled(link)
     if before is not None and before >= F.POI_MAX:
         return {"ok": False, "dry_run": link.dry_run, "error": F.poi_full_words(before)}
     # The entry number, the plain type and the altitude field are the watch's own (a Traverse
@@ -88,7 +89,7 @@ def add_poi(link, name, lat, lon, type_=None, elevation=None):
     # Only the new record: 0x0b25 appends (see write_nav.poi_write_payload_add), and acks
     # even when it stored nothing, so the count decides.
     link.command(CMD_POI_WRITE, poi_write_payload_add(b"", record, entry))
-    after = poi_count(link)
+    after = poi_count_settled(link)
     if not link.dry_run and (before is None or after is None):
         # A short count reply turned the check off and the add read as done (Codex #20).
         return {"ok": False, "dry_run": False,

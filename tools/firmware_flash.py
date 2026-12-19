@@ -123,7 +123,12 @@ def container_model(header):
 
 def container_problem(header, payload):
     """Why this file must not be sent, or None. Only a whole file passes: a cut-off
-    download or an empty payload used to go all the way to the commit (Codex review #10)."""
+    download or an empty payload used to go all the way to the commit (Codex review #10).
+    Both containers (SFI1 for the Ambit1, SFI2ST for the rest) carry the same table of
+    612-byte blocks under the payload key. In all 11 files on hand (official and patched,
+    read 2026-12-19) the blocks are numbered one after another and the last is the watch
+    program's top page (part 0x104 at 0x?7E00: 0x87E00 Ambit3/Kailash, 0x47E00 Ambit1), so a
+    file cut at a block boundary is caught too (Codex round 2, #10)."""
     if len(header) < HEADER_LEN or not payload:
         return "the firmware file is cut off (no payload after its header)"
     if header.startswith(b"SFI1"):
@@ -131,7 +136,6 @@ def container_problem(header, payload):
             return "the firmware file's header is damaged (checksum mismatch)"
         if len(payload) < SFI1_MIN_PAYLOAD:
             return f"the firmware file is too short ({len(payload)} bytes): cut off?"
-        return None
     dec = bytes(c ^ SFI_KEY[i % 16] for i, c in enumerate(payload))
     start = next((p for p in range(0, min(len(dec), 8192)) if all(
         dec[p + n * SFI2_BLOCK:p + n * SFI2_BLOCK + 4] == SFI2_BLOCK_SIG for n in range(6))), None)
@@ -139,13 +143,19 @@ def container_problem(header, payload):
         return "the firmware file has no block table: damaged or not a watch firmware"
     if (len(dec) - start) % SFI2_BLOCK:
         return "the firmware file ends inside a block: the download was cut off"
-    parts = set()
+    parts, seq = set(), None
     for off in range(start, len(dec), SFI2_BLOCK):
         if dec[off:off + 4] != SFI2_BLOCK_SIG:
             return f"the firmware file has a damaged block at byte {32 + off}"
-        parts.add(struct.unpack_from("<H", dec, off + 6)[0])
+        f = struct.unpack_from("<14H", dec, off)
+        if seq is not None and f[6] != seq + 1:
+            return f"the firmware file is missing blocks after block {seq}"
+        seq = f[6]
+        parts.add(f[3])
     if not set(SFI2_PARTS) <= parts:
         return "the firmware file is missing part of the firmware"
+    if f[3] != SFI2_PARTS[0] or (((f[10] << 16) | f[9]) & 0xFFFF) != 0x7E00:
+        return "the firmware file does not end with the watch program's last block: cut off?"
     return None
 
 

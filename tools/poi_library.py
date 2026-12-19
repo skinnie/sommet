@@ -44,7 +44,9 @@ _LOCK = threading.Lock()          # the backend serves each request on its own t
 
 
 def _load(d):
-    data = library_file.read_json(os.path.join(d, INDEX), dict)
+    data = library_file.read_json(
+        os.path.join(d, INDEX), dict,
+        lambda v: all(isinstance(v.get(k, []), list) for k in ("pois", "deleted")))
     pois = data.get("pois")
     deleted = data.get("deleted")
     return {"version": 1,

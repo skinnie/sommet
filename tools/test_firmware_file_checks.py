@@ -51,6 +51,24 @@ class FileChecks(unittest.TestCase):
         self.assertIsNotNone(FF.container_problem(header, payload[:len(payload) // 2 + 5]))
         self.assertIsNotNone(FF.container_problem(header, payload[:5000]))
 
+    def test_a_file_cut_at_a_block_boundary_is_refused(self):
+        # Codex round 2, #10: whole trailing blocks could go missing unnoticed.
+        for model in ("Emu", "Kaka", "Hoopoe", "Bluebird"):
+            if not have(model):
+                continue
+            header, payload = FF.parse_container(FIRMWARE / FILES[model])
+            self.assertIn("last block", FF.container_problem(header, payload[:len(payload) - 612]),
+                          model)
+
+    @unittest.skipUnless(have("Emu"), "no Emu file")
+    def test_a_missing_block_in_the_middle_is_refused(self):
+        header, payload = FF.parse_container(FIRMWARE / FILES["Emu"])
+        start = len(payload) - 612 * 3531           # where the block table starts
+        cut = start + 612 * 100
+        # 4 blocks (2448 bytes, a whole number of key turns) so the rest still decodes
+        self.assertIn("missing blocks", FF.container_problem(header, payload[:cut] + payload[cut + 612 * 4:]))
+        self.assertIsNotNone(FF.container_problem(header, payload[:cut] + payload[cut + 612:]))
+
     @unittest.skipUnless(have("Emu"), "no Emu file")
     def test_a_damaged_block_is_refused(self):
         header, payload = FF.parse_container(FIRMWARE / FILES["Emu"])

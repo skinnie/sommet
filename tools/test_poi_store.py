@@ -249,9 +249,54 @@ class PoiStore(unittest.TestCase):
         ble_pois.add_poi(watch, "A", 50.6, 3.0)
         real = watch.command
         watch.command = lambda c, p=b"", **k: (b"" if c == W.CMD_POI_COUNT else real(c, p, **k))
-        self.assertFalse(W.check_poi_count(watch, 1))
+        with self.assertRaises(W.PoiCountUnknown):
+            W.check_poi_count(watch, 1)
         watch.dry_run = True                       # a dry run has nothing to ask
         self.assertTrue(W.check_poi_count(watch, 1))
+
+    def test_one_short_count_reply_is_asked_again(self):
+        watch = FakeWatch()
+        ble_pois.add_poi(watch, "A", 50.6, 3.0)
+        real, short = watch.command, [1]
+        def flaky(c, p=b"", **k):
+            if c == W.CMD_POI_COUNT and short[0]:
+                short[0] -= 1
+                return b""
+            return real(c, p, **k)
+        watch.command = flaky
+        self.assertTrue(W.check_poi_count(watch, 1))
+
+    def test_an_unknown_count_after_putting_back_never_empties_the_list(self):
+        # Codex round 2, N3: the retry cleared a restored list and then stopped on a second
+        # short count, leaving the watch with no POIs.
+        watch = FakeWatch()
+        for n in ("A", "B"):
+            ble_pois.add_poi(watch, n, 50.6, 3.0)
+        pois = W.read_pois(watch)
+        watch.records.clear()
+        real = watch.command
+        watch.command = lambda c, p=b"", **k: (b"" if c == W.CMD_POI_COUNT else real(c, p, **k))
+        back, err = W.put_pois_back_safely(watch, pois, backup="/backup/x.json")
+        self.assertIsNone(back)
+        self.assertIn("left as they are", err)
+        self.assertEqual(len(watch.records), 2)                # put back, not cleared again
+        self.assertNotIn(W.CMD_POI_CLEAR, watch.sent)
+
+    def test_the_second_go_writes_back_even_when_the_count_after_clearing_is_unknown(self):
+        watch = FakeWatch()
+        for n in ("A", "B"):
+            ble_pois.add_poi(watch, n, 50.6, 3.0)
+        records = W.poi_records_of(W.read_pois(watch))
+        real, answers = watch.command, iter([b"", b"", b""])
+        def count_once_unknown(c, p=b"", **k):
+            if c == W.CMD_POI_COUNT:
+                nxt = next(answers, None)
+                if nxt is not None:
+                    return nxt
+            return real(c, p, **k)
+        watch.command = count_once_unknown
+        W.set_poi_records(watch, records)
+        self.assertEqual(len(watch.records), 2)
 
 
 class RemovePoi(unittest.TestCase):
