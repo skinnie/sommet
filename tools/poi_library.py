@@ -23,6 +23,7 @@ Storage: one file, <dir>/index.json (the backend passes ~/SommetBackups/Pois):
 Saving the same POI again (same name, within a few metres) keeps one. stdlib only.
 """
 
+import contextlib
 import json
 import math
 import os
@@ -209,25 +210,18 @@ class edit:
         self.d = d
 
     def __enter__(self):
-        _LOCK.acquire()
-        self._file = library_file.locked(self.d)
-        try:
-            self._file.__enter__()
+        # Always release the process mutex, even if the OS lock fails to close.
+        with contextlib.ExitStack() as locks:
+            locks.enter_context(_LOCK)
+            locks.enter_context(library_file.locked(self.d))
             self.data = _load(self.d)
-        except BaseException:
-            if hasattr(self, "_file"):
-                self._file.__exit__(None, None, None)
-            _LOCK.release()
-            raise
+            self._locks = locks.pop_all()
         return self.data
 
     def __exit__(self, exc_type, _exc, _tb):
-        try:
+        with self._locks:
             if exc_type is None:
                 _store(self.d, self.data)
-        finally:
-            self._file.__exit__(None, None, None)
-            _LOCK.release()
         return False
 
 

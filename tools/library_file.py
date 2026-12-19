@@ -17,6 +17,7 @@ system drops only when its process ends. A damaged file is moved aside only by t
 that lock, after checking it is still the same damaged file (N7); a reader without the lock
 just sees no entries and leaves the file where it is."""
 import contextlib
+import errno
 import json
 import os
 import sys
@@ -118,7 +119,10 @@ def locked(d, timeout=30.0):
             try:
                 _try_lock(f)
                 break
-            except OSError:
+            except OSError as exc:
+                # flock reports EAGAIN/EWOULDBLOCK, Windows byte locks can report EACCES.
+                if exc.errno not in (errno.EAGAIN, errno.EWOULDBLOCK, errno.EACCES):
+                    raise
                 if time.monotonic() - start > timeout:
                     raise TimeoutError("the Library is busy with another save; try again") from None
                 time.sleep(0.05)

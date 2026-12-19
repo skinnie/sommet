@@ -164,6 +164,27 @@ class TwoSavesAtOnce(unittest.TestCase):
                 pass
         p.wait(timeout=30)
 
+    def test_lock_io_error_is_not_contention(self):
+        import errno
+        from unittest.mock import patch
+        with patch.object(library_file, "_try_lock", side_effect=OSError(errno.EIO, "disk error")):
+            with self.assertRaises(OSError) as caught:
+                with library_file.locked(self.d, timeout=0):
+                    self.fail("unexpected lock")
+        self.assertEqual(caught.exception.errno, errno.EIO)
+
+    def test_unlock_failure_releases_poi_mutex(self):
+        from unittest.mock import patch
+        with patch.object(library_file, "_unlock", side_effect=OSError("disk error")):
+            with self.assertRaises(OSError):
+                with poi_library.edit(self.d):
+                    pass
+        try:
+            self.assertFalse(poi_library._LOCK.locked())
+        finally:
+            if poi_library._LOCK.locked():
+                poi_library._LOCK.release()
+
     def test_a_busy_library_times_out_instead_of_writing(self):
         with library_file.locked(self.d):
             with self.assertRaises(TimeoutError):
