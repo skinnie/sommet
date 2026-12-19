@@ -99,6 +99,50 @@ class PoiStore(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("0 -> 0", result["error"])
 
+    def test_a_refused_add_that_stored_nothing_says_the_watch_was_busy(self):
+        # Vertical 1.1.22 over Bluetooth, 2026-12-19 17:59: 0x0b25 answered error flags 0x01
+        # and the count stayed at 18; four later tries the same day were all accepted.
+        watch = BleFakeWatch()
+        self.assertTrue(ble_pois.add_poi(watch, "A", 50.6, 3.0)["ok"])
+        real = watch.command
+
+        def refuse(c, p=b"", **k):
+            if c == W.CMD_POI_WRITE:
+                watch.sent.append(c)
+                raise RuntimeError("the watch refused 0x0b25 sbem_nav_payload (error flags 0x01)")
+            return real(c, p, **k)
+        watch.command = refuse
+        watch.sent.clear()
+        result = ble_pois.add_poi(watch, "B", 50.6, 3.0)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], ble_pois.WATCH_BUSY_WORDS)
+        self.assertEqual(watch.sent.count(W.CMD_POI_WRITE), 1)      # never retried
+        self.assertEqual(names(W.read_pois(watch)), ["A"])
+
+    def test_a_refused_add_the_watch_kept_anyway_is_done(self):
+        watch = BleFakeWatch()
+        real = watch.command
+
+        def keep_then_refuse(c, p=b"", **k):
+            reply = real(c, p, **k)
+            if c == W.CMD_POI_WRITE:
+                raise RuntimeError("the watch refused 0x0b25 sbem_nav_payload (error flags 0x01)")
+            return reply
+        watch.command = keep_then_refuse
+        self.assertTrue(ble_pois.add_poi(watch, "A", 50.6, 3.0)["ok"])
+
+    def test_an_add_that_gets_no_answer_still_raises(self):
+        watch = BleFakeWatch()
+        real = watch.command
+
+        def silent(c, p=b"", **k):
+            if c == W.CMD_POI_WRITE:
+                raise TimeoutError("no reply")
+            return real(c, p, **k)
+        watch.command = silent
+        with self.assertRaises(TimeoutError):
+            ble_pois.add_poi(watch, "A", 50.6, 3.0)
+
     def test_a_long_accented_name_is_cut_to_what_the_watch_keeps(self):
         watch = FakeWatch()
         self.assertTrue(ble_pois.add_poi(watch, "114 Av. André Malraux", 48.84, 2.23)["ok"])

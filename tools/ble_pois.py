@@ -69,6 +69,12 @@ def read_pois_summary(link):
     return buf.getvalue()
 
 
+# Vertical 1.1.22 over Bluetooth, 2026-12-19: 0x0b25 refused (error flags 0x01) with the
+# count unchanged, while reads went on working; four later adds that day were accepted.
+WATCH_BUSY_WORDS = ("The watch is busy and didn't store the POI. Nothing changed. "
+                    "Try again in a minute.")
+
+
 def add_poi(link, name, lat, lon, type_=None, elevation=None):
     """The BLE path for POST /api/pois - same algorithm as `write_nav.run_addpoi()`: send
     only the new record (0x0b25 appends) and check the count (0x0b02) went up by one.
@@ -88,8 +94,19 @@ def add_poi(link, name, lat, lon, type_=None, elevation=None):
                               altitude=F.poi_altitude(elevation) if with_altitude else None)
     # Only the new record: 0x0b25 appends (see write_nav.poi_write_payload_add), and acks
     # even when it stored nothing, so the count decides.
-    link.command(CMD_POI_WRITE, poi_write_payload_add(b"", record, entry))
-    after = poi_count_settled(link)
+    try:
+        link.command(CMD_POI_WRITE, poi_write_payload_add(b"", record, entry))
+    except RuntimeError as exc:
+        # Over Bluetooth a refusal arrives as an error (ble_server.WatchRefused, or
+        # BleBridgeError through the bridge). The count says whether anything was kept;
+        # never sent again on its own, a second append could double the POI.
+        if "the watch refused" not in str(exc):
+            raise
+        after = poi_count_settled(link)
+        if before is not None and after == before:
+            return {"ok": False, "dry_run": link.dry_run, "error": WATCH_BUSY_WORDS}
+    else:
+        after = poi_count_settled(link)
     if not link.dry_run and (before is None or after is None):
         # A short count reply turned the check off and the add read as done (Codex #20).
         return {"ok": False, "dry_run": False,
