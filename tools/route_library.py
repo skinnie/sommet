@@ -136,7 +136,7 @@ def _save(d, name, gpx):
 def deleted(d):
     """[{id, at}] of the routes deleted here (seconds)."""
     return library_file.read_json(os.path.join(d, DELETED), list,
-                                  lambda v: all(isinstance(t, dict) for t in v))
+                                  library_file.valid_deletions)
 
 
 def write_deleted(d, items):

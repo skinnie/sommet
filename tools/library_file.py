@@ -33,6 +33,13 @@ def _held():
     return _HELD.dirs
 
 
+def valid_deletions(rows):
+    """Sync needs each deleted item's ID and a timestamp in seconds."""
+    return isinstance(rows, list) and all(
+        isinstance(row, dict) and isinstance(row.get("id"), str) and row["id"]
+        and type(row.get("at")) is int for row in rows)
+
+
 def _parse(raw, kind, valid):
     try:
         data = json.loads(raw.decode("utf-8"))

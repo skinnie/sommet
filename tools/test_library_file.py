@@ -73,6 +73,21 @@ class Damaged(unittest.TestCase):
         self.assertEqual(route_library.get(self.d, rid)["gpx"], GPX.format(n=1))
         self.assertTrue(route_library.delete(self.d, rid)["ok"])
 
+    def test_damaged_poi_and_deletion_rows_are_preserved(self):
+        for key, row in (("pois", None), ("pois", {"id": "missing-fields"}),
+                         ("deleted", {}), ("deleted", {"id": "old", "at": "bad"})):
+            with self.subTest(key=key, row=row):
+                raw = json.dumps({key: [row]})
+                self.write("index.json", raw)
+                self.assertEqual(poi_library.list_pois(self.d), [])
+                self.assertTrue(any(pathlib.Path(self.d, f).read_text() == raw for f in self.aside()))
+
+    def test_invalid_route_deletion_is_kept_for_recovery(self):
+        self.write("deleted.json", "[{}]")
+        with library_file.locked(self.d):
+            self.assertEqual(route_library.deleted(self.d), [])
+        self.assertEqual(len(self.aside()), 1)
+
     def test_one_bad_row_keeps_the_whole_index_aside(self):
         self.write("index.json", json.dumps([{"id": "1-a", "name": "Old"}, {"name": "no id"}]))
         route_library.save(self.d, "New", GPX.format(n=1))

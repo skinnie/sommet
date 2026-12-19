@@ -1,4 +1,5 @@
-import { deleteLibraryRoute, getLibraryGpx, listLibrary } from '../RouteLibrary';
+import { listLibraryPois } from '../PoiLibrary';
+import { deleteLibraryRoute, getLibraryGpx, listLibrary, readRouteDeleted } from '../RouteLibrary';
 
 const mockFiles = new Map<string, string>();
 jest.mock('react-native-fs', () => ({
@@ -25,4 +26,21 @@ test('a failed deletion history write keeps the Route accessible', async () => {
   await expect(deleteLibraryRoute('test')).rejects.toThrow('disk error');
   expect(await listLibrary()).toEqual([{ id: 'test' }]);
   expect(await getLibraryGpx('test')).toBe('<gpx/>');
+});
+
+test.each([
+  '{"pois":[null]}', '{"pois":[{"id":"missing-fields"}]}', '{"deleted":[{}]}',
+  '{"deleted":[{"id":"old","at":"bad"}]}',
+])('keeps damaged POI Library rows for recovery (%s)', async raw => {
+  const path = '/files/poi_library/index.json';
+  mockFiles.set(path, raw);
+  expect(await listLibraryPois()).toEqual([]);
+  expect([...mockFiles].some(([p, data]) => p.startsWith(path + '.damaged-') && data === raw)).toBe(true);
+});
+
+test('keeps an invalid Route deletion for recovery', async () => {
+  const path = '/files/route_library/deleted.json';
+  mockFiles.set(path, '[{}]');
+  expect(await readRouteDeleted()).toEqual([]);
+  expect([...mockFiles].some(([p, data]) => p.startsWith(path + '.damaged-') && data === '[{}]')).toBe(true);
 });

@@ -1,4 +1,5 @@
 import RNFS from 'react-native-fs';
+import { readLibraryData, validDeletions } from './LibraryFile';
 import {
   AMBIT_POI_TYPES, TRAVERSE_POI_TYPES, AMBIT_POI_TYPE_DEFAULT, TRAVERSE_POI_TYPE_DEFAULT,
   PoiTypeList, poiTypeBetween,
@@ -120,12 +121,14 @@ export function listFrom(data: PoiLibraryData, forList?: PoiTypeList): LibraryPo
 // ---- the file --------------------------------------------------------------------------------
 
 async function load(): Promise<PoiLibraryData> {
-  let raw: any = {};
-  try {
-    if (await RNFS.exists(INDEX)) raw = JSON.parse(await RNFS.readFile(INDEX, 'utf8'));
-  } catch {
-    raw = {};
-  }
+  const raw = await readLibraryData(INDEX, data => {
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+    const { pois = [], deleted = [] } = data;
+    return validDeletions(deleted) && Array.isArray(pois) && pois.every((p: any) =>
+      typeof p?.id === 'string' && p.id.length > 0 && typeof p.name === 'string'
+      && Number.isFinite(p.lat) && Math.abs(p.lat) <= 90
+      && Number.isFinite(p.lon) && Math.abs(p.lon) <= 180);
+  });
   return {
     version: 1,
     pois: Array.isArray(raw?.pois) ? raw.pois : [],

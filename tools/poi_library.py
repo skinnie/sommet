@@ -43,10 +43,19 @@ _MODEL_OF = {"ambit": "Emu", "traverse": "Loon"}
 _LOCK = threading.Lock()          # the backend serves each request on its own thread
 
 
+def _valid_index(data):
+    pois = data.get("pois", [])
+    return (library_file.valid_deletions(data.get("deleted", []))
+            and isinstance(pois, list) and all(
+                isinstance(p, dict) and isinstance(p.get("id"), str) and p["id"]
+                and isinstance(p.get("name"), str)
+                and all(type(p.get(k)) in (int, float) and -limit <= p[k] <= limit
+                        for k, limit in (("lat", 90), ("lon", 180)))
+                for p in pois))
+
+
 def _load(d):
-    data = library_file.read_json(
-        os.path.join(d, INDEX), dict,
-        lambda v: all(isinstance(v.get(k, []), list) for k in ("pois", "deleted")))
+    data = library_file.read_json(os.path.join(d, INDEX), dict, _valid_index)
     pois = data.get("pois")
     deleted = data.get("deleted")
     return {"version": 1,

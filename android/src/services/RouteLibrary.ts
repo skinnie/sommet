@@ -1,4 +1,5 @@
 import RNFS from 'react-native-fs';
+import { readLibraryData, validDeletions } from './LibraryFile';
 
 // The saved-route library on the phone/tablet (André, 2026-09-29: yes to a library on Android,
 // desktop parity with tools/route_library.py - "routes you import or plan are kept, so they're
@@ -75,13 +76,7 @@ export const writeRouteIndex = writeIndex;
 export const routeGpxPath = (id: string) => `${DIR}/${id}.gpx`;
 export const thinPreview = thin;
 export async function readRouteDeleted(): Promise<{ id: string; at: number }[]> {
-  try {
-    if (!(await RNFS.exists(DELETED))) return [];
-    const v = JSON.parse(await RNFS.readFile(DELETED, 'utf8'));
-    return Array.isArray(v) ? v : [];
-  } catch {
-    return [];
-  }
+  return (await readLibraryData(DELETED, validDeletions)) ?? [];
 }
 export async function writeRouteDeleted(items: { id: string; at: number }[]): Promise<void> {
   if (!(await RNFS.exists(DIR))) await RNFS.mkdir(DIR);
