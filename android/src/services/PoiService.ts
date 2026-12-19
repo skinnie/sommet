@@ -209,6 +209,9 @@ export async function removePoisFromWatch(targets: WatchPoi[]): Promise<RemovePo
       return { left, emptyCleared: empty, backupPath };
     } catch (e: any) {
       if (e?.code === 'POI_LIST_CHANGED') throw new Error(t.poiRemoveChanged);
+      // The rest went back; only the count is missing. Putting the copy back would empty the
+      // list again over a link that just failed (Codex round 3, #7).
+      if (e?.code === 'POI_COUNT_UNKNOWN') throw new Error(t.poiRemoveUnchecked(backupPath));
       // Put the copy back: read what is there now, and replace it with the copy.
       let restored = false;
       try {

@@ -299,6 +299,43 @@ class PoiStore(unittest.TestCase):
         self.assertEqual(len(watch.records), 2)
 
 
+    # Codex round 3, #7: a count that times out (Bluetooth drop) took the general retry path
+    # and emptied the restored list again; one right after emptying stopped the write-back.
+    def test_a_count_that_times_out_after_putting_back_never_empties_the_list(self):
+        watch = FakeWatch()
+        for n in ("A", "B"):
+            ble_pois.add_poi(watch, n, 50.6, 3.0)
+        pois = W.read_pois(watch)
+        watch.records.clear()
+        real = watch.command
+        def no_count(c, p=b"", **k):
+            if c == W.CMD_POI_COUNT:
+                raise TimeoutError("no reply to 0x0b02 within 20s")
+            return real(c, p, **k)
+        watch.command = no_count
+        back, err = W.put_pois_back_safely(watch, pois, backup="/backup/x.bin")
+        self.assertIsNone(back)
+        self.assertIn("left as they are", err)
+        self.assertIn("/backup/x.bin", err)
+        self.assertEqual(len(watch.records), 2)
+        self.assertNotIn(W.CMD_POI_CLEAR, watch.sent)
+
+    def test_a_count_that_times_out_right_after_emptying_still_writes_back(self):
+        watch = FakeWatch()
+        for n in ("A", "B"):
+            ble_pois.add_poi(watch, n, 50.6, 3.0)
+        records = W.poi_records_of(W.read_pois(watch))
+        real, timeouts = watch.command, [3]
+        def count_times_out_once_cleared(c, p=b"", **k):
+            if c == W.CMD_POI_COUNT and timeouts[0]:
+                timeouts[0] -= 1
+                raise TimeoutError("no reply to 0x0b02 within 20s")
+            return real(c, p, **k)
+        watch.command = count_times_out_once_cleared
+        W.set_poi_records(watch, records)
+        self.assertEqual(len(watch.records), 2)
+
+
 class RemovePoi(unittest.TestCase):
     """Removing a POI on the desktop (write_nav.remove_pois), the Android flow's twin."""
 
@@ -364,6 +401,30 @@ class RemovePoi(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertTrue(result["restored"])
         self.assertEqual(sorted(self.watch.records), before)
+
+    def test_an_unknown_count_after_removing_never_empties_the_list_again(self):
+        # Codex round 3, #7: PoiCountUnknown is a RuntimeError, so removal cleared the list a
+        # second time to put the copy back.
+        for answer in (b"", TimeoutError("no reply to 0x0b02 within 20s")):
+            with self.subTest(answer=answer):
+                watch = FakeWatch()
+                for name, lat in (("SommetA", 50.6), ("Home Test", 45.92)):
+                    ble_pois.add_poi(watch, name, lat, 3.06)
+                kept = [r for r in watch.records if not r.startswith(b"SommetA\0")]
+                real = watch.command
+                def no_count_after_write(c, p=b"", **k):
+                    if c == W.CMD_POI_COUNT and W.CMD_POI_WRITE in watch.sent[-1:]:
+                        if isinstance(answer, Exception):
+                            raise answer
+                        return answer
+                    return real(c, p, **k)
+                watch.command = no_count_after_write
+                result = W.remove_pois(watch, [("SommetA", 50.6, 3.06)], self.tmp.name)
+                self.assertFalse(result["ok"])
+                self.assertTrue(result.get("unchecked"))
+                self.assertIn(result["backup"], result["error"])
+                self.assertEqual(watch.sent.count(W.CMD_POI_CLEAR), 1)
+                self.assertEqual(sorted(watch.records), sorted(kept))
 
     def test_the_routes_command_is_never_sent(self):
         W.remove_pois(self.watch, [("SommetA", 50.6, 3.06)], self.tmp.name)

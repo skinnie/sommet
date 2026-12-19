@@ -158,6 +158,16 @@ test('a failed write puts the copy back', async () => {
   expect(mockWatch.raw).toBe(before);
 });
 
+// Codex round 3, #7: the watch got the rest but never said how many it holds. Putting the
+// copy back would empty the list a second time over a link that just failed.
+test('a count the watch never gives is reported, the list is not emptied again', async () => {
+  mockWatch.raw = bytesToBase64(rawList([A, B]));
+  mockWatch.setResult = [Object.assign(new Error('count unknown'), { code: 'POI_COUNT_UNKNOWN' })];
+  await expect(removePoisFromWatch([{ name: 'SommetA', latitude: 50.6, longitude: 3.06 }]))
+    .rejects.toThrow(/could not be checked/);
+  expect(mockNative.setPoiList).toHaveBeenCalledTimes(1);
+});
+
 test('Ambit1/2: not offered, nothing read or written', async () => {
   mockWatch.name = 'Suunto Ambit2';
   await expect(removePoisFromWatch([{ name: 'X', latitude: 0, longitude: 0 }])).rejects.toThrow();

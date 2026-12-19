@@ -1270,6 +1270,18 @@ static int ambit3_poi_count(ambit_object_t *object)
     return n;
 }
 
+/* ambit3_poi_count() asked up to three times while it gets no answer (-1): a single lost
+ * reply must not stop a write-back after the list was emptied, nor make the list be emptied
+ * again (write_nav.poi_count_settled, Codex round 3, #7). -1 only when all three failed. */
+static int ambit3_poi_count_settled(ambit_object_t *object)
+{
+    for (int i = 0; i < 3; i++) {
+        int n = ambit3_poi_count(object);
+        if (n >= 0) return n;
+    }
+    return -1;
+}
+
 /*
  * The whole POI list as ONE buffer shaped like a single 0x0b24 reply:
  * [6-byte page header]["SBEM0102"][0x55 entries...]. Returns 0 (with *out NULL and
@@ -1640,8 +1652,10 @@ int ambit3_add_poi_to_watch(ambit_object_t *object, const char *name, double lat
  *
  * Empty entries (`55 00`, a name the watch could not keep) carry nothing to write back and
  * are left out. Returns the number of POIs written, -2 if the watch's list changed since
- * `expected` (nothing written), or -1 on failure: before the clear nothing was written, after
- * it the POIs may be partly written and the caller's copy is the way back.
+ * `expected` (nothing written), -3 if every POI was written but the watch never said how many
+ * it holds (the caller must not empty the list again to put its copy back), or -1 on failure:
+ * before the clear nothing was written, after it the POIs may be partly written and the
+ * caller's copy is the way back.
  */
 int ambit3_set_poi_list(ambit_object_t *object, const uint8_t *expected, size_t expected_len,
                         const uint8_t *new_list, size_t new_len)
@@ -1689,8 +1703,10 @@ int ambit3_set_poi_list(ambit_object_t *object, const uint8_t *expected, size_t 
         LOG_ERROR("ambit3_set_poi_list: emptying the POIs (0x0b04) failed, nothing written");
         goto out;
     }
-    int cleared = ambit3_poi_count(object);
-    if (cleared != 0) {
+    /* The list is emptied now: an unknown count (-1) must not stop the write-back, or the
+     * watch is left with no POIs. The count after the write still decides. */
+    int cleared = ambit3_poi_count_settled(object);
+    if (cleared > 0) {
         LOG_ERROR("ambit3_set_poi_list: the watch still counts %d POIs after 0x0b04, nothing written", cleared);
         goto out;
     }
@@ -1702,7 +1718,12 @@ int ambit3_set_poi_list(ambit_object_t *object, const uint8_t *expected, size_t 
         LOG_ERROR("ambit3_set_poi_list: writing the POIs failed after they were emptied");
         goto out;
     }
-    int after = ambit3_poi_count(object);
+    int after = ambit3_poi_count_settled(object);
+    if (after < 0) {
+        LOG_ERROR("ambit3_set_poi_list: %d POIs written, the watch did not say how many it holds", keep);
+        ret = -3;
+        goto out;
+    }
     if (after != keep) {
         LOG_ERROR("ambit3_set_poi_list: the watch counts %d POIs, %d were written", after, keep);
         goto out;

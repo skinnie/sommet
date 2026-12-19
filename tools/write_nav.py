@@ -1054,11 +1054,19 @@ class PoiCountUnknown(RuntimeError):
     nothing may be cleared or rewritten on the strength of it (Codex round 2, N3)."""
 
 
-def poi_count_settled(link, tries=3):
+def poi_count_settled(link, tries=3, no_reply_is_unknown=False):
     """poi_count(), asked up to `tries` times while the reply is short. None only in a dry
-    run or when every reply was short."""
+    run or when every reply was short. With `no_reply_is_unknown`, a count that got no reply
+    at all (TimeoutError, OSError: a Bluetooth drop) is asked again and counts as short too:
+    for the counts taken after the POI list was emptied, where stopping would leave it empty
+    or lead to emptying it again (Codex round 3, #7)."""
     for _ in range(tries):
-        held = poi_count(link)
+        try:
+            held = poi_count(link)
+        except (TimeoutError, OSError):
+            if not no_reply_is_unknown:
+                raise
+            continue
         if held is not None or link.dry_run:
             return held
     return None
@@ -1067,8 +1075,8 @@ def poi_count_settled(link, tries=3):
 def check_poi_count(link, expected):
     """After POIs were put back: says so when the watch holds a different number. 0x0b25 acks
     even what it did not store, so the count is the only proof. True when it matches or there
-    is no watch to ask (dry-run)."""
-    held = poi_count_settled(link)
+    is no watch to ask (dry-run). A count that never comes raises PoiCountUnknown."""
+    held = poi_count_settled(link, no_reply_is_unknown=True)
     if held == expected or (held is None and link.dry_run):
         return True
     if held is None:   # a real watch that did not answer: unproven, never "fine" (Codex #20)
@@ -1461,7 +1469,7 @@ def set_poi_records(link, records, entry=POI_ENTRY):
     link.command(CMD_POI_CLEAR, b"")
     # The list is emptied now: an unknown count here must not stop the write-back, or the watch
     # is left with no POIs (Codex round 2, N3). The count after the write still decides.
-    left = poi_count_settled(link)
+    left = poi_count_settled(link, no_reply_is_unknown=True)
     if left not in (None, 0):
         raise RuntimeError(f"the watch still holds {left} POIs after emptying the list")
     for payload in poi_entry_payloads(list(reversed(records)), entry):
@@ -1558,12 +1566,25 @@ def remove_pois(link, targets, backup_dir):
                          "read the list again."}
     try:
         set_poi_records(link, keep, entry)
+    except PoiCountUnknown:
+        # The rest went back; only the count is missing. Emptying the list again to put the
+        # copy back could leave the watch with none (Codex round 3, #7).
+        return {"ok": False, "unchecked": True, "backup": backup,
+                "error": f"The chosen POIs were removed and the other {len(keep)} written back, but the "
+                         "watch did not say how many POIs it holds now, so this could not be "
+                         f"checked. Nothing more was changed: read the list again. A copy of the "
+                         f"list from before is saved in {backup}."}
     except (RuntimeError, TimeoutError, OSError) as e:
         records = [d for i, d in F.sbem_entries(reply) if i in F.POI_ENTRIES and d]
         try:
             set_poi_records(link, records, entry)
             return {"ok": False, "error": f"Removing failed ({e}). The POIs were put back "
                     "as they were.", "restored": True, "backup": backup}
+        except PoiCountUnknown:
+            return {"ok": False, "unchecked": True, "restored": None, "backup": backup,
+                    "error": f"Removing failed ({e}). The POIs were written back, but the watch "
+                             "did not say how many it holds, so this could not be checked: "
+                             f"read the list again. A copy is saved in {backup}."}
         except (RuntimeError, TimeoutError, OSError) as e2:
             return {"ok": False, "error": f"Removing failed and the POIs could not be put "
                     f"back ({e}; {e2}). A copy is saved in {backup}.", "restored": False,

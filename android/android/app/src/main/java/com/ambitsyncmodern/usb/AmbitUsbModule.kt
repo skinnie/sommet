@@ -742,6 +742,7 @@ class AmbitUsbModule(private val reactContext: ReactApplicationContext) :
                 val newList = android.util.Base64.decode(newListB64, android.util.Base64.DEFAULT)
                 when (val n = nativeAmbitSetPoiList(expected, newList)) {
                     -2 -> promise.reject("POI_LIST_CHANGED", "The POIs on the watch changed since they were read")
+                    -3 -> promise.reject("POI_COUNT_UNKNOWN", "The POIs were written but the watch did not say how many it holds")
                     -1 -> promise.reject("POI_SET_FAILED", "Writing the POI list failed (see logcat AmbitJNI)")
                     else -> promise.resolve(n)
                 }

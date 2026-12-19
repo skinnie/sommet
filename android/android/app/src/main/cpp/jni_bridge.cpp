@@ -1453,7 +1453,8 @@ Java_com_ambitsyncmodern_usb_AmbitUsbModule_nativeAmbitReadRegion(
  * Replaces the watch's POI list (ambit3_set_poi_list in device_driver_ambit3.c). `expected` is
  * the raw 0x0b24 read the caller saved a copy of; `newList` the same shape, holding the POIs
  * to keep. Returns the POI count written, -2 if the watch's list changed since `expected`
- * (nothing written), -1 on failure.
+ * (nothing written), -3 if the POIs were written but the watch never said how many it holds,
+ * -1 on failure.
  */
 JNIEXPORT jint JNICALL
 Java_com_ambitsyncmodern_usb_AmbitUsbModule_nativeAmbitSetPoiList(
