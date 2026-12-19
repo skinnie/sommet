@@ -131,11 +131,16 @@ export async function renameLibraryRoute(id: string, name: string): Promise<void
 
 export async function deleteLibraryRoute(id: string): Promise<void> {
   const items = await readIndex();
+  if (!items.some(x => x.id === id)) return;
+  const gone = await readRouteDeleted();
   await writeIndex(items.filter(x => x.id !== id));
-  await RNFS.unlink(`${DIR}/${id}.gpx`).catch(() => {});
-  if (items.some(x => x.id === id)) {
-    await writeRouteDeleted([...(await readRouteDeleted()), { id, at: Math.floor(Date.now() / 1000) }]);
+  try {
+    await writeRouteDeleted([...gone, { id, at: Math.floor(Date.now() / 1000) }]);
+  } catch (error) {
+    await writeIndex(items);
+    throw error;
   }
+  await RNFS.unlink(`${DIR}/${id}.gpx`).catch(() => {});
 }
 
 /** Route points as a minimal GPX (a route from the planner or the watch, to keep or re-parse). */

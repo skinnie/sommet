@@ -189,9 +189,13 @@ def _delete(d, rid):
     # The deletion history first: if it can't be read, nothing is removed (Codex round 2, N6).
     gone = deleted(d)
     items, r = _find(d, rid)
-    items = [x for x in items if x["id"] != rid]
-    _write_index(d, items)
-    write_deleted(d, gone + [{"id": rid, "at": int(time.time())}])
+    _write_index(d, [x for x in items if x["id"] != rid])
+    try:
+        write_deleted(d, gone + [{"id": rid, "at": int(time.time())}])
+    except OSError:
+        # Keep the Route accessible so a failed deletion can be retried.
+        _write_index(d, items)
+        raise
     try:                         # the GPX goes last: a failure above leaves it in place
         os.remove(os.path.join(d, rid + ".gpx"))
     except OSError:

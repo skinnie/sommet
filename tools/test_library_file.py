@@ -64,6 +64,15 @@ class Damaged(unittest.TestCase):
         self.assertEqual(self.aside(), [])
         self.assertTrue(os.path.exists(os.path.join(self.d, "index.json")))
 
+    def test_history_write_failure_keeps_route_accessible(self):
+        from unittest.mock import patch
+        rid = route_library.save(self.d, "Keep", GPX.format(n=1))["id"]
+        with patch.object(route_library, "write_deleted", side_effect=OSError("disk error")):
+            with self.assertRaises(OSError):
+                route_library.delete(self.d, rid)
+        self.assertEqual(route_library.get(self.d, rid)["gpx"], GPX.format(n=1))
+        self.assertTrue(route_library.delete(self.d, rid)["ok"])
+
     def test_one_bad_row_keeps_the_whole_index_aside(self):
         self.write("index.json", json.dumps([{"id": "1-a", "name": "Old"}, {"name": "no id"}]))
         route_library.save(self.d, "New", GPX.format(n=1))
