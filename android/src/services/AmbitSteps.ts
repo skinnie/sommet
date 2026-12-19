@@ -445,10 +445,15 @@ export function decodeKailashSteps(b64: string, now = new Date()): StepsDay[] | 
   }
   if (found.length < 1 || found.length > DAYS + 1) return null;
   const [time, steps] = found[found.length - 1];
-  const m = /^(\d{4}-\d{2}-\d{2})T/.exec(time);
+  const m = /^((\d{4})-(\d{2})-(\d{2}))T/.exec(time);
   if (!m) return null;
-  const pcToday = ymdLocal(now);
-  if (Math.abs(Date.parse(m[1]) - Date.parse(pcToday)) > 86400000) return null;
+  // A real calendar day only, like the desktop's strict parse: month 13 made Date.parse
+  // NaN, and a NaN comparison let the sample through as today (Codex review #23).
+  const [y, mo, d] = [Number(m[2]), Number(m[3]), Number(m[4])];
+  const day = new Date(Date.UTC(y, mo - 1, d));
+  if (day.getUTCFullYear() !== y || day.getUTCMonth() !== mo - 1 || day.getUTCDate() !== d) return null;
+  const gap = Math.abs(day.getTime() - Date.parse(ymdLocal(now)));
+  if (!(gap <= 86400000)) return null;
   return steps === null ? [] : [{ date: m[1], steps, today: true }];
 }
 

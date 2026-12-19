@@ -108,8 +108,31 @@ def test_limits():
         pass
 
 
+def test_two_new_routes_cut_to_one_name_are_refused():
+    # Codex review #21: names differing only after the 15 letters the watch keeps.
+    legacy_link.read_route_region = lambda: None
+    legacy_link.waypoints = lambda: {"ok": True, "waypoints": []}
+    sent = {}
+    legacy_link.restore_route_region = lambda data: sent.setdefault("region", data)
+    legacy_link.waypoints_restore = lambda wps: sent.setdefault("list", wps)
+    with tempfile.TemporaryDirectory() as tmp:
+        paths = []
+        for i, name in enumerate(("Lille to Roubaix north", "Lille to Roubaix south")):
+            res = route_pins.build(route_pins._synthetic(route_pins.TEST_WALK), target="ambit",
+                                   name=name)
+            paths.append(pathlib.Path(tmp) / f"r{i}.gpx")
+            paths[-1].write_text(res["gpx"])
+        try:
+            legacy_link.route_send(paths, write=True, backup_dir=tmp)
+            raise AssertionError("two routes with one watch name were accepted")
+        except RuntimeError as exc:
+            assert "rename one" in str(exc), exc
+    assert not sent, "something was written"
+
+
 if __name__ == "__main__":
     test_limits()
+    test_two_new_routes_cut_to_one_name_are_refused()
     if not CAPTURE.exists():
         print("legacy route send: limits OK; capture absent, rest skipped")
         sys.exit(0)

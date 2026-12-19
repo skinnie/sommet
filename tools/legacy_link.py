@@ -785,6 +785,14 @@ def route_send(gpx_paths, write=False, backup_dir=None):
     clash = [r["name"] for r in new_routes if r["name"].strip() in taken]
     if clash:
         raise RuntimeError(f"the watch already has a route named {clash[0]!r}: rename the new one")
+    # And among the new ones: two GPX names that differ only after the 15 letters the watch
+    # keeps became one name, so their pins shared it and removal picked the first (Codex #21).
+    seen = set()
+    for r in new_routes:
+        if r["name"].strip() in seen:
+            raise RuntimeError(f"two of these routes would both be named {r['name'].strip()!r} on "
+                               "the watch (it keeps 15 letters): rename one")
+        seen.add(r["name"].strip())
     result = {"ok": True, "wrote": False, "routes_kept": len(old),
               "routes_added": [r["name"] for r in new_routes], "points": sum(len(r["points"]) for r in new_routes),
               "waypoints_added": len(new_wpts), "region_bytes": len(blob)}

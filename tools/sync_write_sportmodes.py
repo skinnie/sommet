@@ -30,7 +30,28 @@ import custom_modes as cm
 from ambit_pcap import FlashImage
 from restore_apps_custommodes import apps_used_extent, check_consistency
 from write_nav import (CMD_DEVICE_INFO, Link, check_memory_map, read_flash,
-                       read_memory_map, send_plan)
+                       read_memory_map, refuse_bad_custom_modes, region_problem, send_plan)
+
+
+def put_back_pair(link, old_apps, old_cm, apps_written):
+    """After a mirror that read back wrong: the target's own Apps (when the mirror wrote
+    Apps) and CustomModes go back together, each as its used extent, and both are read back.
+    True only when both match. Rules point at apps by their place in the list, so one region
+    back without the other leaves rules running the wrong app (Codex review #5). A target
+    whose Apps was blank can't be blanked again this way: False, and the backup says what was
+    there."""
+    old_c = bytes(old_cm[:cm.used_extent(old_cm)])
+    pair = [("CustomModes", F.CUSTOM_MODES_BASE, old_c)]
+    if apps_written:
+        if struct.unpack_from("<H", old_apps, 0)[0] in (0x0000, 0xFFFF):
+            return False
+        old_a = bytes(old_apps[:apps_used_extent(old_apps)])
+        pair.insert(0, ("Apps", F.APPS_BASE, old_a))
+    for name, base, blob in pair:
+        f = FlashImage(); f.write(base, blob)
+        send_plan(link, f, [(name, base, blob), ("tail", base, None)], commit=False)
+    return all(bytes(read_flash(link, base, len(blob), label=f"{name}(verify back)")) == blob
+               for name, base, blob in pair)
 
 
 def main():
@@ -79,6 +100,18 @@ def main():
     regions = read_memory_map(link)
     if regions.get("CustomModes", (0xFFFFFFFF,))[0] != F.CUSTOM_MODES_BASE:
         return out({"ok": False, "error": "target has no matching CustomModes region"}, 1)
+    # Both payloads and both areas checked before either is written (Codex review #5): the
+    # sport-mode check used to run only on the second write, after Apps had been replaced.
+    cm_payload = cm_bytes[:cm_extent]
+    try:
+        refuse_bad_custom_modes(cm_payload)
+    except ValueError as exc:
+        return out({"ok": False, "error": f"{exc}; nothing was sent"}, 1)
+    problem = region_problem(regions, "CustomModes", cm_extent, F.CUSTOM_MODES_BASE)
+    if not problem and apps_extent > 0:
+        problem = region_problem(regions, "Apps", apps_extent, F.APPS_BASE)
+    if problem:
+        return out({"ok": False, "error": problem}, 1)
 
     backup = None
     if args.write:
@@ -98,7 +131,6 @@ def main():
         fa = FlashImage(); fa.write(F.APPS_BASE, payload)
         send_plan(link, fa, [("Apps", F.APPS_BASE, payload), ("tail", F.APPS_BASE, None)],
                   commit=False)
-    cm_payload = cm_bytes[:cm_extent]
     fc = FlashImage(); fc.write(F.CUSTOM_MODES_BASE, cm_payload)
     send_plan(link, fc, [("CustomModes", F.CUSTOM_MODES_BASE, cm_payload),
                          ("tail", F.CUSTOM_MODES_BASE, None)], commit=False)
@@ -114,8 +146,12 @@ def main():
         back_a = read_flash(link, F.APPS_BASE, apps_extent, label="Apps(verify)")
         apps_ok = back_a == apps_bytes[:apps_extent]
     if not (cm_ok and apps_ok):
-        return out({"ok": False, "error": "READBACK MISMATCH - do not restart the watch",
-                    "cmMatch": cm_ok, "appsMatch": apps_ok, "backup": backup}, 1)
+        restored = put_back_pair(link, cur_a, cur_c, apps_extent > 0)
+        return out({"ok": False, "error": "READBACK MISMATCH - do not restart the watch"
+                    + ("; the previous sport modes and apps were put back (checked)" if restored
+                       else "; putting the previous ones back did not check out either"),
+                    "cmMatch": cm_ok, "appsMatch": apps_ok, "rolledBack": restored,
+                    "backup": backup}, 1)
     return out({"ok": True, "wrote": True, "cmBytes": cm_extent, "appsBytes": apps_extent,
                 "modeCount": len(decoded.get("exercise_modes", [])), "backup": backup})
 

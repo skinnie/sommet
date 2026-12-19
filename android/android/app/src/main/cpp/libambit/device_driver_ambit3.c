@@ -2123,9 +2123,21 @@ int ambit3_write_custom_modes_raw(ambit_object_t *object, const uint8_t *data, s
         return -1;
     }
 
-    /* Device-specific base (Traverse != Ambit3 Peak) - the same resolution the read uses, so a
-     * write never lands on the wrong flash region (which would corrupt the watch). */
-    uint32_t cm_base = ambit3_custom_modes_base(object);
+    /* Device-specific base (Traverse != Ambit3 Peak), taken ONLY from the watch's own memory
+     * map: a write never falls back to the fixed Ambit3 base, and never runs past the area the
+     * watch declares (Codex review #4, 2026-12-19; the read may still fall back). */
+    if (object->driver_data->memory_maps.initialized == 0 && get_memory_maps(object) != 0) {
+        LOG_ERROR("ambit3_write_custom_modes_raw: could not read the memory map - refusing to write");
+        return -1;
+    }
+    const memory_map_entry_t *cm_area = &object->driver_data->memory_maps.sport_modes;
+    if (cm_area->start == 0 || cm_area->size < extent) {
+        LOG_ERROR("ambit3_write_custom_modes_raw: the watch declares no CustomModes area big "
+                  "enough (start 0x%06x, size %u, need %zu) - refusing to write",
+                  (unsigned)cm_area->start, (unsigned)cm_area->size, extent);
+        return -1;
+    }
+    uint32_t cm_base = cm_area->start;
 
     if (libambit_pmem20_data_write(&object->driver_data->pmem20, cm_base, data, extent) != 0) {
         LOG_ERROR("ambit3_write_custom_modes_raw: region write failed");

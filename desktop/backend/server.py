@@ -188,6 +188,24 @@ _NOMINATIM_LOCK = threading.Lock()
 _NOMINATIM_LAST = [0.0]
 
 
+def _serial_label(serial):
+    """A stand-in for a watch serial in diagnostics: the same watch gets the same label for
+    this run, and the serial itself never reaches the console (Codex review #22)."""
+    if not serial:
+        return "none"
+    import hashlib  # noqa: PLC0415
+    return "w-" + hashlib.sha256((_SERIAL_SALT + str(serial)).encode()).hexdigest()[:6]
+
+
+_SERIAL_SALT = __import__("secrets").token_hex(8)
+
+
+def _flag(body, key):
+    """A write/confirm flag from a request body: only a real JSON true counts. bool() made
+    the string "false" (or any non-empty value) a go-ahead to write (Codex review #13)."""
+    return isinstance(body, dict) and body.get(key) is True
+
+
 # ThreadingHTTPServer gives every incoming request its own thread, and the QML app fires
 # several independent requests close together in real use (Home's device+weather refresh,
 # a page's own onCompleted, a Backup/Firmware check) - each run_tool() call opens the watch's
@@ -197,6 +215,7 @@ _NOMINATIM_LAST = [0.0]
 # watch or the connection - confirmed live, 2026-08-07, see V3_CHANGELOG.md. write_nav.py's
 # own retry (Link.open(), 5 tries/2s) only covers the reconnect-permission race, not two of
 # this backend's own requests overlapping - that needs serializing here instead.
+
 class _WatchLock:
     """WATCH_LOCK with a front of the queue (André, 2026-11-20: Sport modes and Settings waited
     behind the background reads that start when the watch is plugged in). A request the window
@@ -1227,7 +1246,7 @@ def use_ble():
 def _log_pin(why):
     """One stderr line per change of the pinned watch - two same-model watches make a silent
     re-pin easy to miss and costly (a write lands on the other Peak)."""
-    print(f"[pin] {why}: product={SELECTED_PRODUCT_ID} serial={SELECTED_SERIAL}",
+    print(f"[pin] {why}: product={SELECTED_PRODUCT_ID} watch={_serial_label(SELECTED_SERIAL)}",
           file=sys.stderr, flush=True)
 
 
@@ -3231,7 +3250,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(404, {"ok": False, "error": "no Bryton connected"})
             return
         args = ["status", "--mount", mount] if not update else \
-            ["update", "--mount", mount] + (["--write"] if body.get("confirm") else [])
+            ["update", "--mount", mount] + (["--write"] if _flag(body, "confirm") else [])
         code, out, err = run_tool("bryton_ee.py", args, timeout=90)
         try:
             payload = json.loads(out.strip().splitlines()[-1]) if out.strip() else {"ok": False}
@@ -4005,7 +4024,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(409, {"ok": False, "error": "the selected/connected watch is "
                                    "not an Ambit1/2"})
             return
-        confirm = bool((body or {}).get("confirm", False))
+        confirm = _flag(body, "confirm")
         code, out, err = run_tool(
             "legacy_link.py",
             ["sport-mode-write-presets"] + ([] if confirm else ["--dry-run"]))
@@ -4186,7 +4205,7 @@ class Handler(BaseHTTPRequestHandler):
                 "error": f"this watch holds at most {self.LEGACY_MAX_SPORT_MODES} sport modes"})
             return
 
-        confirm = bool((body or {}).get("confirm", False))
+        confirm = _flag(body, "confirm")
         sys.path.insert(0, str(TOOLS_DIR))
         import legacy_link                                    # noqa: PLC0415
         env_pid = hex(SELECTED_PRODUCT_ID) if SELECTED_PRODUCT_ID is not None else None
@@ -5063,7 +5082,7 @@ class Handler(BaseHTTPRequestHandler):
         if not gpx_text:
             self._send_json(400, {"error": "missing \"gpx\" (GPX file text)"})
             return
-        confirm = bool(body.get("confirm", False))
+        confirm = _flag(body, "confirm")
         # Direction pins are added automatically (André, 2026-10-06: "for the desktop do it
         # automatically"): waypoints where the route meets itself (tools/route_pins.py, Ambit
         # rules: names <= 15 bytes, pins < 30 m apart merged). The watch announces waypoints in
@@ -5357,7 +5376,7 @@ class Handler(BaseHTTPRequestHandler):
                                   "gps": {"wrote": True},
                                   "glonass": {"supported": False}})
             return
-        confirm = bool(body.get("confirm", False))
+        confirm = _flag(body, "confirm")
         # Real, 2026-08-10 (André: "on kailash settings, give the option to disable it,
         # name it ephemeris gps only"). An APP preference, not a field on the watch - the
         # UI owns and persists it and passes it here; nothing about it is stored on the
@@ -5721,7 +5740,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(409, {"ok": False, "error": "This computer's Bluetooth adapter "
                                   "has no fixed address; this fix does not cover it yet."})
             return
-        args = ["--json", "--address", address] + (["--write"] if body.get("write") else [])
+        args = ["--json", "--address", address] + (["--write"] if _flag(body, "write") else [])
         _code, out, err = run_tool("ble_bond_fix.py", args, timeout=240)
         payload = self._parse_last_json_line(out) or {"ok": False, "error": err.strip()[-300:] or "no answer"}
         self._send_json(200 if payload.get("ok") else 502, payload)
@@ -6339,7 +6358,7 @@ class Handler(BaseHTTPRequestHandler):
     def _handle_settings_write_ambit1(self, body):
         """The Ambit1 half of POST /api/settings - one field per call, read-modify-write."""
         fields = (body or {}).get("fields") or []
-        confirm = bool((body or {}).get("confirm", False))
+        confirm = _flag(body, "confirm")
         results = []
         sys.path.insert(0, str(TOOLS_DIR))
         import legacy_link                                      # noqa: PLC0415
@@ -6540,7 +6559,7 @@ class Handler(BaseHTTPRequestHandler):
         if demo_ambit():
             self._send_json(200, {"ok": True, "activity_class": 6.0, "wrote": False, "demo": True})
             return
-        confirm = bool(body.get("confirm", False))
+        confirm = _flag(body, "confirm")
         if not use_ble():
             # USB: stats_to_watch computes the class AND only writes when it actually differs
             # from the watch (idempotent - safe to fire on every connect).
@@ -6591,7 +6610,7 @@ class Handler(BaseHTTPRequestHandler):
         if demo_ambit():
             self._send_json(200, {"ok": True, "wrote": False, "demo": True})
             return
-        confirm = bool(body.get("confirm", False))
+        confirm = _flag(body, "confirm")
         if use_ble():
             sys.path.insert(0, str(TOOLS_DIR))
             import intervals_stats                           # noqa: PLC0415
@@ -7067,7 +7086,7 @@ class Handler(BaseHTTPRequestHandler):
         if key is None or value is None:
             self._send_json(400, {"error": "missing \"key\" or \"value\""})
             return
-        confirm = bool(body.get("confirm", False))
+        confirm = _flag(body, "confirm")
         if use_ble():
             self._handle_settings_write_ble(key, value, confirm)
             return
@@ -7595,7 +7614,7 @@ class Handler(BaseHTTPRequestHandler):
         if not dev:
             self._send_json(502, {"ok": False, "error": "no watch detected - plug in the watch"})
             return
-        if not body.get("confirm"):
+        if not _flag(body, "confirm"):
             self._send_json(200, {"ok": True, "dryRun": True, "target": dev,
                                   "taught": sum(1 for r in styles if any(r.get("vectors") or []))})
             return
@@ -7826,7 +7845,7 @@ class Handler(BaseHTTPRequestHandler):
         if err:
             self._send_json(400, {"ok": False, "error": err})
             return
-        confirm = bool(body.get("confirm", False))
+        confirm = _flag(body, "confirm")
         selection = body.get("keys")  # optional list of setting keys to include
         dev = self._sync_connected_device()
         if not dev:
@@ -8537,7 +8556,7 @@ class Handler(BaseHTTPRequestHandler):
         change persists for the session.
         """
         args = list(args) + ["--json"]
-        if (body or {}).get("confirm"):
+        if _flag(body, "confirm"):
             args.append("--write")
             if not demo_ambit():
                 # The region as read, before it is changed (the delete dialog says so).
@@ -8607,7 +8626,7 @@ class Handler(BaseHTTPRequestHandler):
                                   "this is: plug it in again"})
             return
         args = list(args) + ["--variant", variant]
-        if (body or {}).get("confirm"):
+        if _flag(body, "confirm"):
             args += ["--write", "--backup-dir", str(BACKUP_DIR / "legacy_sport_modes")]
         code, out, err = run_tool("legacy_link.py", args, timeout=300)
         info = self._parse_last_json_line(out) or {
@@ -8685,7 +8704,7 @@ class Handler(BaseHTTPRequestHandler):
         if not from_name or not to_name:
             self._send_json(400, {"error": "missing \"from\" or \"to\""})
             return
-        confirm = bool(body.get("confirm", False))
+        confirm = _flag(body, "confirm")
         if selected_is_legacy():
             self._legacy_sport_mode_edit(from_name, {"name": str(to_name).strip()}, confirm)
             return
@@ -8712,7 +8731,7 @@ class Handler(BaseHTTPRequestHandler):
         if not mode or not fields:
             self._send_json(400, {"error": "missing \"mode\" or \"fields\""})
             return
-        confirm = bool(body.get("confirm", False))
+        confirm = _flag(body, "confirm")
         if selected_is_legacy():
             unknown = sorted(set(fields) - set(self.LEGACY_FIELD_PATCH))
             if unknown:
@@ -8791,7 +8810,7 @@ class Handler(BaseHTTPRequestHandler):
         if body.get("repetitions") is not None:
             args += ["--reps", str(int(body.get("repetitions")))]
         args.append("--json")
-        if bool(body.get("confirm", False)):
+        if _flag(body, "confirm"):
             args.append("--write")
         code, out, err = run_tool("interval_timer.py", args)
         info = self._parse_last_json_line(out)
@@ -8821,7 +8840,7 @@ class Handler(BaseHTTPRequestHandler):
         if index is None and new_type is None:
             self._send_json(400, {"error": "give \"index\" and/or \"type\""})
             return
-        confirm = bool(body.get("confirm", False))
+        confirm = _flag(body, "confirm")
         args = ["--mode", mode, "--display", str(display), "--field", str(field)]
         if index is not None:
             args += ["--to", str(index)]
@@ -9036,11 +9055,11 @@ class Handler(BaseHTTPRequestHandler):
         # edits the demo image below, never a real Ambit1/2 that is plugged in or pinned.
         if selected_is_legacy() and not demo_ambit():
             self._handle_customodes_displays_legacy(mode, edits,
-                                                    bool((body or {}).get("confirm")))
+                                                    _flag(body, "confirm"))
             return
 
         args = ["--mode", mode, "--edits", json.dumps(edits), "--json"]
-        if (body or {}).get("confirm"):
+        if _flag(body, "confirm"):
             args.append("--write")
         # Testing mode edits the demo region image instead of a watch, through the same tool
         # and the same round-trip guard - so an edit made while trying the app out behaves
@@ -9170,7 +9189,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(404, {"ok": False, "error": f"no catalog entry with ruleId={rule_id}"})
             return
 
-        if not bool(body.get("confirm", False)):
+        if not _flag(body, "confirm"):
             code, out, err = run_tool("apps.py", ["--json"], timeout=60)
             info = self._parse_last_json_line(out)
             if info is None or not info.get("ok"):
@@ -9229,7 +9248,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(200, {"ok": False, "error": f"SuuntoLink's catalogue does not list "
                                   f"{entry['name']} for the Ambit1"})
             return
-        confirm = bool(body.get("confirm", False))
+        confirm = _flag(body, "confirm")
         with tempfile.NamedTemporaryFile(suffix=".bin", delete=False) as f:
             f.write(binary)
             app_path = f.name
@@ -9264,7 +9283,7 @@ class Handler(BaseHTTPRequestHandler):
         HRV_RULE_ID = 10069694          # the "5+5 HRV" community app in SuuntoLink's catalog
         HRV_MODE_NAME = "HRV"
         HRV_MODE_ACTIVITY = 95          # Indoor training: HR belt on, GPS off (stationary test)
-        confirm = bool((body or {}).get("confirm", False))
+        confirm = _flag(body, "confirm")
 
         def read_modes():
             code, out, err = run_tool("custom_modes.py", ["--json"], timeout=60)
@@ -9552,7 +9571,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if linked_is_kailash():
             self._send_json(200, {"ok": False, "unsupported": True, "rotation": True,
-                                  "dryRun": not bool(body.get("write")),
+                                  "dryRun": not _flag(body, "write"),
                                   "error": KAILASH_NO_PLANS})
             return
         # A missing sport mode is filled from the watch itself (training_calendar.fill_default_mode):
@@ -9566,14 +9585,14 @@ class Handler(BaseHTTPRequestHandler):
         plan = {"name": body.get("name", "Calendar"), "entries": entries}
         auto_start = bool(body.get("autoStart"))
         if use_ble():
-            self._sync_calendar_ble(plan, bool(body.get("write")), auto_start)
+            self._sync_calendar_ble(plan, _flag(body, "write"), auto_start)
             return
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
             json.dump(plan, f)
             plan_path = f.name
         try:
             args = [plan_path, "--sync", "--json"]
-            if body.get("write"):
+            if _flag(body, "write"):
                 args.append("--write")
             if auto_start:
                 # The sport mode each entry names (plain "Running") runs every upcoming workout,
@@ -9740,7 +9759,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if linked_is_kailash():
             self._send_json(200, {"ok": False, "unsupported": True, "rotation": True,
-                                  "dryRun": not bool(body.get("write")),
+                                  "dryRun": not _flag(body, "write"),
                                   "error": KAILASH_NO_PLANS})
             return
         # No sport mode (the app hasn't read the watch's modes yet): the card's sport then
@@ -9783,10 +9802,12 @@ class Handler(BaseHTTPRequestHandler):
         # custom_modes.to_json names the list "exerciseModes" (it never had "modes": until
         # 2026-10-20 this lookup always fell back to the default ids).
         modes = (info.get("exerciseModes") or info.get("modes")) if isinstance(info, dict) else None
+        watch_modes = []
         if isinstance(modes, list):
             for m in modes:
                 if m.get("name") and m.get("activityId") is not None:
                     mode_activity[str(m["name"]).strip().lower()] = int(m["activityId"])
+                    watch_modes.append((str(m["name"]).strip(), int(m["activityId"])))
             if mode_activity:
                 activity_source = "watch"
 
@@ -9813,6 +9834,15 @@ class Handler(BaseHTTPRequestHandler):
             metres = sum(int(s["duration"]["value"]) for s in steps
                          if s.get("duration", {}).get("durationName") == "distance")
             mode_name = str(e.get("mode") or "").strip().lower()
+            if not mode_name and watch_modes:
+                # No sport named: the same default the calendar sync gives the workout itself
+                # (training_calendar.pick_default_mode), so the card and the rule agree (#18).
+                import training_calendar  # noqa: PLC0415
+                try:
+                    wanted = int(wk["activityId"]) if wk.get("activityId") is not None else None
+                except (TypeError, ValueError):
+                    wanted = None
+                mode_name = (training_calendar.pick_default_mode(watch_modes, wanted) or "").lower()
             if mode_name in mode_activity:
                 activity_id, how = mode_activity[mode_name], "watch"
             elif wk.get("activityId") is not None:
@@ -9856,7 +9886,7 @@ class Handler(BaseHTTPRequestHandler):
                                "activityIdFrom": how})
 
         # A preview opens no watch at all, so only a real write takes the Bluetooth path.
-        ble_write = bool(body.get("write")) and use_ble()
+        ble_write = _flag(body, "write") and use_ble()
         if ble_write:
             plan = None
             if items:
@@ -9874,7 +9904,7 @@ class Handler(BaseHTTPRequestHandler):
                 plan_path = f.name
             try:
                 args = ["--plan", plan_path, "--json"]
-                if body.get("write"):
+                if _flag(body, "write"):
                     args.append("--write")
                 code, out, err = run_tool("training_program.py", args, timeout=180)
             finally:
@@ -9883,7 +9913,7 @@ class Handler(BaseHTTPRequestHandler):
                 except OSError:
                     pass
         else:
-            args = ["--clear", "--json"] + (["--write"] if body.get("write") else [])
+            args = ["--clear", "--json"] + (["--write"] if _flag(body, "write") else [])
             code, out, err = run_tool("training_program.py", args, timeout=180)
         if not ble_write:
             result = self._parse_last_json_line(out)
@@ -9918,7 +9948,7 @@ class Handler(BaseHTTPRequestHandler):
         not half of one."""
         plan = body.get("plan") or {}
         mode, display, field = body.get("mode"), body.get("display"), body.get("field")
-        confirm = bool(body.get("confirm", False))
+        confirm = _flag(body, "confirm")
         if not isinstance(plan.get("entries"), list) or not plan["entries"]:
             self._send_json(400, {"ok": False, "error": "plan has no entries"})
             return
@@ -10720,7 +10750,7 @@ class Handler(BaseHTTPRequestHandler):
                 "Two watches of the same model are still different watches - refusing.")})
             return
 
-        confirm = bool(body.get("confirm", False))
+        confirm = _flag(body, "confirm")
         # An Ember-only backup (no watch data alongside it) has nothing for write_nav.py to
         # restore - skip that call entirely rather than have it fail on files that were never
         # written in the first place.

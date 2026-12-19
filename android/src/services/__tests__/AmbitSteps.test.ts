@@ -271,6 +271,12 @@ describe('Kailash steps (TimelinePart samples, tools/kailash_steps.py)', () => {
     expect(decodeKailashSteps(reply(sample('2026-12-14T23:50:00+00:00', 15)), at('2026-12-15'))).not.toBeNull();
   });
 
+  test('an impossible date (month 13, day 32) is refused (Codex review #23)', () => {
+    expect(decodeKailashSteps(reply(sample('2026-13-15T10:20:00+00:00', 15)), at('2026-12-15'))).toBeNull();
+    expect(decodeKailashSteps(reply(sample('2026-12-32T10:20:00+00:00', 15)), at('2026-12-15'))).toBeNull();
+    expect(decodeKailashSteps(reply(sample('2026-02-30T10:20:00+00:00', 15)), at('2026-03-01'))).toBeNull();
+  });
+
   test('no count today stores nothing; a reply on several pages is not guessed', () => {
     expect(decodeKailashSteps(reply(sample('2026-12-15T10:20:00+00:00', 0xffffffff)), at('2026-12-15'))).toEqual([]);
     expect(decodeKailashSteps(reply(sample('2026-12-15T10:20:00+00:00', 5), 0x2000), at('2026-12-15'))).toBeNull();

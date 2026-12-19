@@ -33,6 +33,7 @@ import time
 import uuid
 
 import ambit_format
+import library_file
 
 INDEX = "index.json"
 SAME_PLACE_M = 10.0
@@ -43,13 +44,7 @@ _LOCK = threading.Lock()          # the backend serves each request on its own t
 
 
 def _load(d):
-    try:
-        with open(os.path.join(d, INDEX), encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, json.JSONDecodeError):
-        data = {}
-    if not isinstance(data, dict):
-        data = {}
+    data = library_file.read_json(os.path.join(d, INDEX), dict)
     pois = data.get("pois")
     deleted = data.get("deleted")
     return {"version": 1,
@@ -121,7 +116,7 @@ def _clean(name, lat, lon, ele, type_id, type_list):
 def list_pois(d, for_list=None):
     """Every POI, by name. With for_list ("ambit" / "traverse") each also carries `typeHere`:
     its type as a number in that kind of watch's list, ready to send."""
-    with _LOCK:
+    with _LOCK, library_file.locked(d):
         pois = _load(d)["pois"]
     out = []
     for p in sorted(pois, key=lambda x: (str(x.get("name", "")).lower(), x.get("created", 0))):
@@ -137,7 +132,7 @@ def save_pois(d, items):
     item, in order: {ok, id, existed} or {ok: False, error}. One already kept (same name, within
     SAME_PLACE_M) is left as it is."""
     results = []
-    with _LOCK:
+    with _LOCK, library_file.locked(d):
         data = _load(d)
         changed = False
         for item in items:
@@ -172,7 +167,7 @@ def rename_poi(d, poi_id, name):
     name = str(name or "").strip()
     if not name:
         return {"ok": False, "error": "a POI needs a name"}
-    with _LOCK:
+    with _LOCK, library_file.locked(d):
         data = _load(d)
         for p in data["pois"]:
             if p.get("id") == poi_id:
@@ -184,7 +179,7 @@ def rename_poi(d, poi_id, name):
 
 
 def delete_poi(d, poi_id):
-    with _LOCK:
+    with _LOCK, library_file.locked(d):
         data = _load(d)
         keep = [p for p in data["pois"] if p.get("id") != poi_id]
         if len(keep) == len(data["pois"]):
@@ -204,7 +199,15 @@ class edit:
 
     def __enter__(self):
         _LOCK.acquire()
-        self.data = _load(self.d)
+        self._file = library_file.locked(self.d)
+        try:
+            self._file.__enter__()
+            self.data = _load(self.d)
+        except BaseException:
+            if hasattr(self, "_file"):
+                self._file.__exit__(None, None, None)
+            _LOCK.release()
+            raise
         return self.data
 
     def __exit__(self, exc_type, _exc, _tb):
@@ -212,6 +215,7 @@ class edit:
             if exc_type is None:
                 _store(self.d, self.data)
         finally:
+            self._file.__exit__(None, None, None)
             _LOCK.release()
         return False
 

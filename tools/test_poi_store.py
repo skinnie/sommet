@@ -235,6 +235,24 @@ class PoiStore(unittest.TestCase):
         self.assertFalse(W.check_poi_count(watch, 2))
 
 
+    def test_a_short_count_reply_is_not_a_verified_add(self):
+        # Codex review #20: a short 0x0b02 reply switched the check off and read as success.
+        watch = FakeWatch()
+        real = watch.command
+        watch.command = lambda c, p=b"", **k: (b"\0" if c == W.CMD_POI_COUNT else real(c, p, **k))
+        result = ble_pois.add_poi(watch, "A", 50.6, 3.0)
+        self.assertFalse(result["ok"])
+        self.assertIn("could not be checked", result["error"])
+
+    def test_a_short_count_after_putting_back_is_not_a_match(self):
+        watch = FakeWatch()
+        ble_pois.add_poi(watch, "A", 50.6, 3.0)
+        real = watch.command
+        watch.command = lambda c, p=b"", **k: (b"" if c == W.CMD_POI_COUNT else real(c, p, **k))
+        self.assertFalse(W.check_poi_count(watch, 1))
+        watch.dry_run = True                       # a dry run has nothing to ask
+        self.assertTrue(W.check_poi_count(watch, 1))
+
 
 class RemovePoi(unittest.TestCase):
     """Removing a POI on the desktop (write_nav.remove_pois), the Android flow's twin."""

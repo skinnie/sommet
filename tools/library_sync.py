@@ -31,6 +31,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import library_file
 import poi_library
 import route_library
 
@@ -173,6 +174,10 @@ class Routes:
         return out
 
     def apply(self, plan, fetched):
+        with library_file.locked(self.d):     # one writer at a time (Codex review #14)
+            return self._apply(plan, fetched)
+
+    def _apply(self, plan, fetched):
         items = route_library._index(self.d)
         by_id = {r["id"]: r for r in items}
         for uid in plan["remove"]:

@@ -29,11 +29,12 @@ class FakeLink:
         pass
 
 
-def run(argv, model):
+def run(argv, model, memory_map=None):
     blob = PEAK.read_bytes()
+    memory_map = {"CustomModes": (0x2000, 12288)} if memory_map is None else memory_map
     out = io.StringIO()
     with mock.patch.object(write_nav, "Link", FakeLink), \
-         mock.patch.object(write_nav, "read_memory_map", lambda link: {"CustomModes": (0x2000, 12288)}), \
+         mock.patch.object(write_nav, "read_memory_map", lambda link: dict(memory_map)), \
          mock.patch.object(write_nav, "read_flash", lambda link, base, size, **k: blob), \
          mock.patch.object(write_nav, "send_plan") as send, \
          mock.patch.object(device_info, "read_device_info", lambda link: {"model": model}), \
@@ -62,6 +63,27 @@ class VariantFromWatch(unittest.TestCase):
         self.assertIn("Jabiru", res["error"])
         send.assert_not_called()
 
+
+class AreaSize(unittest.TestCase):
+    """Codex review #4: a sport-mode body was sent past the watch's CustomModes area, and a
+    watch with no area declared got a fixed address."""
+
+    def test_a_body_larger_than_the_area_is_refused_before_sending(self):
+        code, res, send = run(["--delete", "Trekking", "--write"], "Emu",
+                              {"CustomModes": (0x2000, 100)})
+        self.assertEqual((code, res["ok"]), (4, False))
+        self.assertIn("holds 100", res["error"])
+        send.assert_not_called()
+
+    def test_no_area_declared_is_refused(self):
+        code, res, send = run(["--delete", "Trekking", "--write"], "Emu", {})
+        self.assertFalse(res["ok"])
+        send.assert_not_called()
+
+    def test_a_body_that_fits_is_sent(self):
+        code, res, send = run(["--delete", "Trekking", "--write"], "Emu")
+        self.assertEqual((code, res["ok"]), (0, True))
+        send.assert_called()
 
 if __name__ == "__main__":
     unittest.main()

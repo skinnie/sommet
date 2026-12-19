@@ -395,24 +395,39 @@ def auto_start_rules(decoded, existing, new_apps_bytes, plan_entries, today, aut
 COMPILE_BUDGET_S = 180
 
 
-def default_mode_name(decoded):
-    """Where a workout with no sport mode goes: the watch's first running mode (ActivityID 3),
-    else its first mode - the same choice the desktop app makes (TrainingPlanSync.defaultMode)."""
-    modes = decoded.get("exercise_modes") or []
-    for m in modes:
-        if m.get("Settings", {}).get("ActivityID") == 3:
-            return m["Settings"]["Name"]
-    return modes[0]["Settings"]["Name"] if modes else None
+def pick_default_mode(modes, activity_id=None):
+    """Where a workout with no sport mode goes, from `modes` [(name, ActivityID)] in the
+    watch's order: the first mode of the workout's own sport (its activityId) when it has one,
+    else the first running mode (ActivityID 3), else the first mode. One rule for the workout
+    (calendar sync) and its Today card (the backend's planned-moves handler): a cycling
+    workout went to Running while its card said Cycling (Codex review #18)."""
+    modes = [(n, a) for n, a in modes if n]
+    for want in ((int(activity_id),) if activity_id is not None else ()) + (3,):
+        for name, act in modes:
+            if act == want:
+                return name
+    return modes[0][0] if modes else None
+
+
+def default_mode_name(decoded, activity_id=None):
+    """pick_default_mode() over a decoded CustomModes region - the same choice the desktop
+    app makes (TrainingPlanSync.defaultMode) when the workout names no sport."""
+    return pick_default_mode([(m.get("Settings", {}).get("Name"), m.get("Settings", {}).get("ActivityID"))
+                              for m in decoded.get("exercise_modes") or []], activity_id)
 
 
 def fill_default_mode(entries, decoded):
-    """Give every entry without a sport mode the watch's default one, read from the watch
-    itself. The app sends "" when it hasn't read the watch's sport modes yet (P5Q 2026-12-17:
-    the sync was refused as Bad Request and nothing reached the watch)."""
-    default = None
+    """Give every entry without a sport mode the watch's default one for its workout's sport,
+    read from the watch itself. The app sends "" when it hasn't read the watch's sport modes
+    yet (P5Q 2026-12-17: the sync was refused as Bad Request and nothing reached the watch)."""
     for e in entries:
         if not str(e.get("mode") or "").strip():
-            default = default or default_mode_name(decoded)
+            activity = (e.get("workout") or {}).get("activityId")
+            try:
+                activity = int(activity) if activity is not None else None
+            except (TypeError, ValueError):
+                activity = None
+            default = default_mode_name(decoded, activity)
             if default:
                 e["mode"] = default
 

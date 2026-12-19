@@ -1006,11 +1006,25 @@ def main():
     # custom_modes_edit.py's own `send()` helper (base, payload) -> FlashImage ->
     # `[("CustomModes", base, payload), ("tail", base, None)]`, the same one already
     # proven on real hardware there.
-    from write_nav import send_plan, read_memory_map
+    from write_nav import send_plan, read_memory_map, region_problem, refuse_bad_custom_modes
     from ambit_pcap import FlashImage
-    cm_base, _ = read_memory_map(link).get("CustomModes", (F.CUSTOM_MODES_BASE, None))
+    found = read_memory_map(link)
     bodies = [custom_modes_write.build_custom_modes_body(
         s, format_type=s.get("format_type", 2)) for s in plan]
+    # Every body checked before the first is sent: the area must be declared (no fixed
+    # address to fall back on) and hold the largest of them (Codex review #4).
+    problem = region_problem(found, "CustomModes", max(len(b) for b in bodies))
+    if not problem:
+        try:
+            for body in bodies:
+                refuse_bad_custom_modes(body)
+        except ValueError as exc:
+            problem = f"{exc}; nothing was sent"
+    if problem:
+        print(f"REFUSED: {problem}", file=sys.stderr)
+        _json_result(args, {"ok": False, "error": problem})
+        return 4
+    cm_base = found["CustomModes"][0]
     for n, body in enumerate(bodies, 1):
         if n > 1:
             time.sleep(STAMP_GAP_SECONDS)

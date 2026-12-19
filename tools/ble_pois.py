@@ -89,6 +89,11 @@ def add_poi(link, name, lat, lon, type_=None, elevation=None):
     # even when it stored nothing, so the count decides.
     link.command(CMD_POI_WRITE, poi_write_payload_add(b"", record, entry))
     after = poi_count(link)
+    if not link.dry_run and (before is None or after is None):
+        # A short count reply turned the check off and the add read as done (Codex #20).
+        return {"ok": False, "dry_run": False,
+                "error": "the watch did not say how many POIs it holds, so the new POI "
+                         "could not be checked"}
     if before is not None and after != before + 1:
         return {"ok": False, "dry_run": link.dry_run,
                 "error": f"the watch did not keep the POI ({before} -> {after} POIs)"}

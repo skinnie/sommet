@@ -1054,8 +1054,12 @@ def check_poi_count(link, expected):
     even what it did not store, so the count is the only proof. True when it matches or there
     is no watch to ask (dry-run)."""
     held = poi_count(link)
-    if held is None or held == expected:
+    if held == expected or (held is None and link.dry_run):
         return True
+    if held is None:   # a real watch that did not answer: unproven, never "fine" (Codex #20)
+        print(f"!! the watch did not say how many POIs it holds; {expected} were put back "
+              "but that could not be checked")
+        return False
     print(f"!! the watch holds {held} POIs, {expected} were put back")
     return False
 
@@ -1357,6 +1361,11 @@ def run_addpoi(args):
     # stored nothing, so the count is what says the POI is there.
     link.command(CMD_POI_WRITE, poi_write_payload_add(b"", record, entry))
     after = poi_count(link)
+    if not link.dry_run and (before is None or after is None):
+        # A short count reply turned the check off and the add read as done (Codex #20).
+        print("!! the watch did not say how many POIs it holds, so the new POI could not be "
+              "checked")
+        return 1
     if before is not None and after != before + 1:
         print(f"!! the watch did not keep the POI ({before} -> {after} POIs)")
         return 1
@@ -1437,6 +1446,8 @@ def set_poi_records(link, records, entry=POI_ENTRY):
     count must match. Raises RuntimeError when a step does not hold."""
     link.command(CMD_POI_CLEAR, b"")
     left = poi_count(link)
+    if left is None and not link.dry_run:
+        raise RuntimeError("the watch did not say how many POIs it holds after emptying the list")
     if left not in (None, 0):
         raise RuntimeError(f"the watch still holds {left} POIs after emptying the list")
     for payload in poi_entry_payloads(list(reversed(records)), entry):
@@ -1711,6 +1722,22 @@ def nav_map_error(found):
         if (start, declared) != (base, size):
             return (f"this watch keeps {name} at 0x{start:06x} ({declared} bytes); Sommet writes "
                     f"routes for 0x{base:06x} ({size} bytes)")
+    return None
+
+
+def region_problem(found, name, need, base=None):
+    """Why `need` bytes must not be written to region `name`, or None. `found`: the watch's
+    own memory map (read_memory_map). The region must be declared - no fixed address to fall
+    back on - at `base` when given, and hold `need` bytes. Codex review #4/#5 (2026-12-18): a
+    sport-mode body larger than the watch's CustomModes area was sent anyway, and a mirror
+    checked neither the Apps area nor either size."""
+    if name not in found:
+        return f"the watch does not declare a {name} area; nothing was sent"
+    start, size = found[name]
+    if base is not None and start != base:
+        return f"the watch keeps {name} at 0x{start:06x}, not 0x{base:06x}; nothing was sent"
+    if size is not None and need > size:
+        return f"{name} needs {need} bytes but the watch's area holds {size}; nothing was sent"
     return None
 
 

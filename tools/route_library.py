@@ -28,6 +28,7 @@ import tempfile
 import time
 
 import ambit_format
+import library_file
 
 INDEX = "index.json"
 DELETED = "deleted.json"
@@ -37,11 +38,9 @@ CLIMB_RULE = "route_elevation_m"
 
 
 def _index(d):
-    try:
-        with open(os.path.join(d, INDEX), encoding="utf-8") as f:
-            return json.load(f)
-    except (OSError, json.JSONDecodeError):
-        return []
+    """The Library's routes; [] only when there is no index yet (library_file.read_json)."""
+    return [r for r in library_file.read_json(os.path.join(d, INDEX), list)
+            if isinstance(r, dict) and "id" in r]
 
 
 def _write_index(d, items):
@@ -98,13 +97,19 @@ def _with_stats(d, r):
 
 
 def list_routes(d):
-    items = _index(d)
-    if any([_with_stats(d, r) for r in items]):
-        _write_index(d, items)
+    with library_file.locked(d):
+        items = _index(d)
+        if any([_with_stats(d, r) for r in items]):
+            _write_index(d, items)
     return sorted(items, key=lambda r: r.get("created", 0), reverse=True)
 
 
 def save(d, name, gpx):
+    with library_file.locked(d):
+        return _save(d, name, gpx)
+
+
+def _save(d, name, gpx):
     items = _index(d)
     sha = hashlib.sha1(gpx.encode("utf-8")).hexdigest()
     name = (name or "Route").strip()[:80] or "Route"
@@ -125,12 +130,7 @@ def save(d, name, gpx):
 
 def deleted(d):
     """[{id, at}] of the routes deleted here (seconds)."""
-    try:
-        with open(os.path.join(d, DELETED), encoding="utf-8") as f:
-            v = json.load(f)
-        return v if isinstance(v, list) else []
-    except (OSError, json.JSONDecodeError):
-        return []
+    return library_file.read_json(os.path.join(d, DELETED), list)
 
 
 def write_deleted(d, items):
@@ -160,6 +160,11 @@ def get(d, rid):
 
 
 def rename(d, rid, name):
+    with library_file.locked(d):
+        return _rename(d, rid, name)
+
+
+def _rename(d, rid, name):
     items, r = _find(d, rid)
     new = (name or r["name"]).strip()[:80] or r["name"]
     if new != r["name"]:
@@ -170,6 +175,11 @@ def rename(d, rid, name):
 
 
 def delete(d, rid):
+    with library_file.locked(d):
+        return _delete(d, rid)
+
+
+def _delete(d, rid):
     items, r = _find(d, rid)
     items = [x for x in items if x["id"] != rid]
     try:

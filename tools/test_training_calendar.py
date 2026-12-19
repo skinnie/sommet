@@ -491,6 +491,27 @@ class SyncReinstallsEdits(unittest.TestCase):
         self.assertEqual(sorted(n for n, _ in self.on_watch()), sorted(["Couch-to-5K", theirs]))
         self.assertEqual(TC.load_installed("8A15TEST"), {})
 
+class OneDefaultSport(unittest.TestCase):
+    """Codex review #18: a workout with no sport mode and its Today card picked different
+    sports (the workout went to Running, the card said Cycling)."""
+    MODES = [("Running", 3), ("Cycling", 4), ("Trail running", 3)]
+
+    def test_the_workouts_own_sport_first_then_running_then_the_first(self):
+        self.assertEqual(TC.pick_default_mode(self.MODES, 4), "Cycling")
+        self.assertEqual(TC.pick_default_mode(self.MODES, 99), "Running")
+        self.assertEqual(TC.pick_default_mode(self.MODES), "Running")
+        self.assertEqual(TC.pick_default_mode([("Cycling", 4), ("Swim", 6)]), "Cycling")
+        self.assertIsNone(TC.pick_default_mode([]))
+
+    def test_fill_default_mode_follows_the_workout(self):
+        decoded = {"exercise_modes": [{"Settings": {"Name": n, "ActivityID": a}}
+                                      for n, a in self.MODES]}
+        entries = [{"mode": "", "workout": {"activityId": 4}}, {"mode": "", "workout": {}},
+                   {"mode": "Trail running", "workout": {"activityId": 4}}]
+        TC.fill_default_mode(entries, decoded)
+        self.assertEqual([e["mode"] for e in entries], ["Cycling", "Running", "Trail running"])
+
+
 class RollbackPutsBackThePair(SyncReinstallsEdits):
     """Codex review #9: a sport-mode write that read back wrong was undone on its own, so the
     rules (which point at a workout by its place in the list) met the NEW workout list. Both
