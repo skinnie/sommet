@@ -61,7 +61,8 @@ def event(phase, human=None, **fields):
 
 from ambit_pcap import encode_message
 from device_info import read_device_info, read_battery
-from firmware_flash import (CHUNK, HEADER_LEN, parse_container, session_tick,
+from firmware_flash import (CHUNK, HEADER_LEN, container_model, container_problem,
+                            parse_container, session_tick,
                             CMD_FW_BOOTLOADER, CMD_FW_MODE, CMD_FW_HEADER,
                             CMD_FW_DATA, CMD_FW_COMMIT, CMD_FW_REBOOT)
 from write_nav import Link, PRODUCT_IDS
@@ -248,7 +249,26 @@ def do_transfer(link, header, payload):
     event("streamed", "\n  streaming complete, every ack was empty (clean).")
 
 
-def stream_with_restart(link, header, payload, max_restarts=4):
+def back_in_bsl(link, app_pid):
+    """After a reopen during a transfer: the link to the watch in BSL, checked the same way
+    as the first entry (Codex review #12). Bluebird's BSL is its own USB product id and keeps
+    the model "Bluebird"; waiting for model "BSL" there only ran out the clock."""
+    bsl_pid = LEGACY_BSL_PID.get(app_pid)
+    if bsl_pid is not None:
+        if getattr(link, "opened_product_id", None) == bsl_pid:
+            return link
+        try:
+            link.device.close()
+        except Exception:
+            pass
+        return poll_pid_reopen(bsl_pid)[0]
+    info = watched(10, read_device_info, link)
+    if info["model"] != "BSL":
+        link, _ = poll_model_reopen(link, "BSL")
+    return link
+
+
+def stream_with_restart(link, header, payload, max_restarts=4, app_pid=None):
     """Run do_transfer; on a ChunkStall (a stalled USB read/write, typically a cable
     jostle) reopen the still-in-BSL watch and restart the transfer from offset 0. Re-sending
     0x0e00 resets the bootloader to the start (re-incurring the ~57 s erase) - that restart
@@ -265,10 +285,7 @@ def stream_with_restart(link, header, payload, max_restarts=4):
                   "and restarting the transfer from the start (keep the cable/watch still)",
                   attempt=attempt + 1, reason=str(exc))
             try:
-                link = reopen(link)
-                info = watched(10, read_device_info, link)
-                if info["model"] != "BSL":
-                    link, _ = poll_model_reopen(link, "BSL")
+                link = back_in_bsl(reopen(link), app_pid)
             except ChunkStall:
                 link = reopen(link)  # best effort; next attempt re-checks state
     return link
@@ -333,6 +350,16 @@ def flash(path, expect_model, do_commit, stream_only, probe_enter=False, diag=Fa
           expect_serial=None):
     header, payload = parse_container(path)
     n_chunks = (len(payload) + CHUNK - 1) // CHUNK
+    # The file itself, before any watch is opened (Codex review #10): only a whole file,
+    # and only one made for the model asked for. Before 2026-12-19 an empty or cut-off file
+    # went all the way to the commit, and an Ambit1 file passed for an Ambit3.
+    problem = container_problem(header, payload)
+    file_model = container_model(header)
+    if not problem and file_model != expect_model:
+        problem = (f"this firmware file is for {file_model!r}, not for {expect_model!r}")
+    if problem:
+        event("error", None, message=problem)
+        raise SystemExit(f"  ABORT: {problem}. Nothing was sent to the watch.")
 
     app_pid = pid_for_model(expect_model)
     link = Link(dry_run=False, verbose=False, product_id=initial_pid_for_flash(app_pid))
@@ -388,6 +415,16 @@ def flash(path, expect_model, do_commit, stream_only, probe_enter=False, diag=Fa
         raise SystemExit(f"  ABORT: connected serial {info['serial']!r} != --expect-serial "
                          f"{expect_serial!r}. Refusing to flash the wrong watch (unplug the "
                          f"other same-model watches so the target enumerates).")
+    if in_bsl:
+        # A watch already in BSL (an earlier attempt stopped): it must be the model the file
+        # is for, as far as it can be told. Bluebird keeps its own name in BSL.
+        known = (info.get("usb_model") or (seen or {}).get("codename")
+                 or (info["model"] if info["model"] != "BSL" else None))
+        if known and known != file_model:
+            event("error", None, message=f"the watch in BSL is {known!r}, the file is for "
+                  f"{file_model!r}")
+            raise SystemExit(f"  ABORT: the watch in BSL is {known!r} but the file is for "
+                             f"{file_model!r}. Nothing was sent.")
     if not in_bsl and info["model"] != expect_model:
         event("error", None, message=f"connected model {info['model']!r} != expected "
               f"{expect_model!r}; refusing to flash a mismatched image")
@@ -448,7 +485,7 @@ def flash(path, expect_model, do_commit, stream_only, probe_enter=False, diag=Fa
 
     # --- stream, with a watchdog per chunk and automatic restart on a USB stall ---
     install_watchdog()
-    link = stream_with_restart(link, header, payload)
+    link = stream_with_restart(link, header, payload, app_pid=app_pid)
 
     if not do_commit:
         event("stream_only_done",

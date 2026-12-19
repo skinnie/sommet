@@ -442,7 +442,7 @@ class SyncReinstallsEdits(unittest.TestCase):
         again = self.sync([{"s": 600}])
         self.assertEqual((again["ok"], again["written"], again["unchanged"]), (True, False, True))
         self.assertEqual(self.writes, ["Apps"])                       # nothing sent the second time
-        self.assertEqual(len(list((pathlib.Path(self.tmp) / "custom_modes").glob("*.bin"))), 1)
+        self.assertEqual(len(list((pathlib.Path(self.tmp) / "custom_modes").glob("*.bin"))), 2)  # sport modes + workouts
         changed = self.sync([{"s": 10}])                              # an edit is written again
         self.assertEqual((changed["written"], changed["unchanged"]), (True, False))
         self.assertEqual(self.writes, ["Apps", "Apps"])
@@ -490,6 +490,76 @@ class SyncReinstallsEdits(unittest.TestCase):
         self.assertEqual(sorted(r["removed"]), sorted([past, own]))
         self.assertEqual(sorted(n for n, _ in self.on_watch()), sorted(["Couch-to-5K", theirs]))
         self.assertEqual(TC.load_installed("8A15TEST"), {})
+
+class RollbackPutsBackThePair(SyncReinstallsEdits):
+    """Codex review #9: a sport-mode write that read back wrong was undone on its own, so the
+    rules (which point at a workout by its place in the list) met the NEW workout list. Both
+    go back now, and both are read back."""
+
+    def setUp(self):
+        super().setUp()
+        test = self
+        self.cm = b"OLDCM---" + b"\xff" * 56
+        self.garble = 1                      # how many sport-mode writes land wrong
+        self.rollback_lands = True
+        bare = {"format_type": 2, "exercise_modes": [{
+            "Settings": {"Name": "Running", "ActivityID": 3}, "Rules": [], "Displays": []}]}
+        apps_send = TC.send_plan
+
+        def send(link, fi, parts, commit=False):
+            apps_send(link, fi, parts, commit)
+            for name, base, blob in parts:
+                if blob is None:
+                    continue
+                if name == "Apps (rollback)":
+                    test.apps = bytes(blob) + b"\xff" * 64
+                if name.startswith("CustomModes"):
+                    bad = (name == "CustomModes" and test.garble > 0) or \
+                          (name.endswith("(rollback)") and not test.rollback_lands)
+                    if name == "CustomModes":
+                        test.garble -= 1
+                    data = bytes(blob)
+                    test.cm = (b"\x00" + data[1:] if bad else data) + b"\xff" * 56
+
+        def read(link, base, size, label=None):
+            return (test.apps if base == 0x2000 else test.cm)[:size]
+        for mod, name, value in [
+                (TC, "send_plan", send), (TC, "read_flash", read),
+                (TC.cm, "decode", lambda blob: json.loads(json.dumps(bare))),
+                (TC.cm, "used_extent", lambda blob: 8),
+                (TC.cm, "check_field_type_shortcut_invariant", lambda blob: None),
+                (TC.cmw, "build_custom_modes_body", lambda d, ft: b"NEWCM---")]:
+            self.addCleanup(setattr, mod, name, getattr(mod, name))
+            setattr(mod, name, value)
+
+    def test_a_bad_sport_mode_write_puts_back_both(self):
+        before = self.apps
+        r = self.sync([{"s": 600}])
+        self.assertEqual((r["ok"], r["rolledBack"]), (False, True))
+        self.assertIn("Apps (rollback)", self.writes)
+        self.assertIn("CustomModes (rollback)", self.writes)
+        self.assertEqual(self.apps[:8], before[:8])          # the old workout list is back
+        self.assertEqual(self.cm[:8], b"OLDCM---")
+        self.assertEqual(TC.load_installed("8A15TEST"), {})   # nothing recorded as installed
+
+    def test_a_rollback_that_reads_back_wrong_says_so(self):
+        self.rollback_lands = False
+        r = self.sync([{"s": 600}])
+        self.assertEqual((r["ok"], r["rolledBack"]), (False, False))
+        self.assertIn("did not read back right", r["error"])
+
+    def test_a_good_write_keeps_both(self):
+        self.garble = 0
+        r = self.sync([{"s": 600}])
+        self.assertEqual((r["ok"], r["customModesWritten"]), (True, True))
+        self.assertNotIn("CustomModes (rollback)", self.writes)
+        self.assertEqual(list(TC.load_installed("8A15TEST")), [TC.entry_label("2026-10-24", "Test")])
+
+    # The parent's tests run against a watch with a plain Apps-only change; not repeated here.
+    for _name in [n for n in dir(SyncReinstallsEdits) if n.startswith("test_")]:
+        locals()[_name] = None
+    del _name
+
 
 if __name__ == "__main__":
     unittest.main()

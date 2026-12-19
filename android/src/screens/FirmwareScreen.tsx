@@ -108,7 +108,7 @@ export default function FirmwareScreen() {
     setMode('flashing'); setCommitting(commit); setResult(null);
     setStep(0); setPercent(-1); setPhase('Downloading firmware…');
     try {
-      const path = await downloadFirmware(chk.downloadUrl);
+      const path = await downloadFirmware(chk.downloadUrl, chk.model);
       setStep(1); setPhase('Starting…');
       await connect();
       const out = await firmwareFlash(path, commit, true /* confirm */);

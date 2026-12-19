@@ -68,5 +68,57 @@ class CopyInto(unittest.TestCase):
         self.assertIn(multi[0], str(ctx.exception))
 
 
+    def test_a_name_not_on_the_source_is_refused(self):
+        # Codex review #1: with --exact, a typo left a watch with no sport modes at all.
+        with self.assertRaises(sm.LimitError) as ctx:
+            sm.copy_into(cm.decode(self.peak_blob), self.peak_blob, "peak", "peak",
+                         names=["Runing"], exact=True, now=NOW)
+        self.assertIn("Runing", str(ctx.exception))
+        with self.assertRaises(sm.LimitError):
+            sm.copy_into(cm.decode(self.peak_blob), self.peak_blob, "peak", "peak",
+                         names=["Running", "Cyclng"], exact=True, now=NOW)
+
+    def test_nothing_to_copy_is_refused(self):
+        with self.assertRaises(sm.LimitError):
+            sm.copy_into(cm.decode(self.peak_blob), self.peak_blob, "peak", "peak",
+                         names=[], exact=True, now=NOW)
+
+
+class SharedSports(unittest.TestCase):
+    """Codex review #3: a multisport's legs are placed by name, so copying one replaced a
+    target sport mode of the same name that nobody ticked."""
+
+    def setUp(self):
+        self.peak_blob = PEAK.read_bytes()
+
+    def source_with_new_triathlon(self):
+        src = cm.decode(self.peak_blob)
+        sm.find_sport_mode(src, "Triathlon")[1]["Name"] = "Triathlon 2"
+        return src
+
+    def test_a_new_multisport_may_not_replace_an_unticked_mode(self):
+        import sport_mode_copy as smc
+        plan = smc.plan_copy(self.source_with_new_triathlon(), cm.decode(self.peak_blob),
+                             "peak", names=["Triathlon 2"])
+        e = next(m for m in plan["modes"] if m["name"] == "Triathlon 2")
+        self.assertEqual(e["action"], "skip")
+        self.assertIn("Openwater swim", e["blocked"])
+
+    def test_ticking_every_mode_it_touches_lets_it_go(self):
+        import sport_mode_copy as smc
+        src = cm.decode(self.peak_blob)
+        plan = smc.plan_copy(src, cm.decode(self.peak_blob), "peak",
+                             names=["Triathlon", "Openwater swim", "Cycling", "Running"])
+        e = next(m for m in plan["modes"] if m["name"] == "Triathlon")
+        self.assertEqual((e["action"], e["blocked"]), ("replace", None))
+
+    def test_a_single_mode_says_which_multisport_it_also_changes(self):
+        import sport_mode_copy as smc
+        plan = smc.plan_copy(cm.decode(self.peak_blob), cm.decode(self.peak_blob), "peak",
+                             names=["Running"])
+        e = next(m for m in plan["modes"] if m["name"] == "Running")
+        self.assertEqual(e["action"], "replace")
+        self.assertIn("also changes the 'Running' sport inside 'Triathlon'", e["changes"])
+
 if __name__ == "__main__":
     unittest.main()

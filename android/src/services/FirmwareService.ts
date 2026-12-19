@@ -69,16 +69,61 @@ export async function checkFirmware(): Promise<FirmwareCheck> {
   };
 }
 
-/** Downloads the .sfi at `url` to a local cache file and returns its path. Validates the
- * SFI2ST magic before returning so a bad download never reaches the flasher. */
-export async function downloadFirmware(url: string): Promise<string> {
+// Same checks as the desktop's tools/firmware_flash.py (container_model/container_problem,
+// Codex review #10, 2026-12-19): the codename at header byte 14, under the payload's 16-byte
+// key (byte j XOR KEY[(j + 12) % 16]); the payload is a table of 612-byte blocks that must
+// come out whole and hold both parts (0x104 watch program, 0x107 serial-flash image).
+const SFI_KEY = [0x52, 0x54, 0x6f, 0x74, 0xcd, 0x97, 0x60, 0x5c, 0x45, 0x84, 0xd6, 0x51, 0xbc, 0xcb, 0x2f, 0x3d];
+const SFI2_BLOCK = 612;
+const SFI2_SIG = [0x5d, 0x36, 0x0a, 0x00];
+
+export function containerModel(buf: Uint8Array): string {
+  let name = '';
+  for (let j = 14; j < 30; j++) {
+    const c = buf[j] ^ SFI_KEY[(j + 12) % 16];
+    if (c === 0) break;
+    name += String.fromCharCode(c);
+  }
+  return name;
+}
+
+/** Why this firmware file must not be sent to a `expectModel` watch, or null. */
+export function containerProblem(buf: Uint8Array, expectModel?: string): string | null {
+  if (buf.length <= 32 || String.fromCharCode(...buf.slice(0, 6)) !== 'SFI2ST') {
+    return 'downloaded file is not an SFI2ST firmware container';
+  }
+  const dec = (i: number) => buf[32 + i] ^ SFI_KEY[i % 16];
+  const n = buf.length - 32;
+  const sigAt = (p: number) => p + 4 <= n && SFI2_SIG.every((b, k) => dec(p + k) === b);
+  let start = -1;
+  for (let p = 0; p < Math.min(n, 8192) && start < 0; p++) {
+    let ok = true;
+    for (let k = 0; k < 6 && ok; k++) ok = sigAt(p + k * SFI2_BLOCK);
+    if (ok) start = p;
+  }
+  if (start < 0) return 'the firmware file has no block table: damaged or not a watch firmware';
+  if ((n - start) % SFI2_BLOCK !== 0) return 'the firmware file ends inside a block: the download was cut off';
+  const parts = new Set<number>();
+  for (let off = start; off < n; off += SFI2_BLOCK) {
+    if (!sigAt(off)) return `the firmware file has a damaged block at byte ${32 + off}`;
+    parts.add(dec(off + 6) | (dec(off + 7) << 8));
+  }
+  if (!parts.has(0x104) || !parts.has(0x107)) return 'the firmware file is missing part of the firmware';
+  const model = containerModel(buf);
+  if (expectModel && model !== expectModel) return `this firmware file is for ${model}, not for ${expectModel}`;
+  return null;
+}
+
+/** Downloads the .sfi at `url` to a local cache file and returns its path. Checks the whole
+ * file (and, given `expectModel`, that it is for that watch) before returning, so a bad or
+ * cut-off download never reaches the flasher. */
+export async function downloadFirmware(url: string, expectModel?: string): Promise<string> {
   if (!url) throw new Error('no firmware download URL');
   const resp = await fetch(url);
   if (!resp.ok) throw new Error(`firmware download failed: HTTP ${resp.status}`);
   const buf = new Uint8Array(await resp.arrayBuffer());
-  if (buf.length <= 32 || String.fromCharCode(buf[0], buf[1], buf[2], buf[3], buf[4], buf[5]) !== 'SFI2ST') {
-    throw new Error('downloaded file is not an SFI2ST firmware container');
-  }
+  const problem = containerProblem(buf, expectModel);
+  if (problem) throw new Error(problem);
   const name = url.split('/').pop() || `firmware_${Date.now()}.sfi`;
   const path = `${RNFS.CachesDirectoryPath}/${name}`;
   await RNFS.writeFile(path, bytesToBase64(buf), 'base64');

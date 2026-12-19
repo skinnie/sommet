@@ -366,6 +366,21 @@ def _slot_by_name(decoded, name):
     return None, None
 
 
+def _other_users(target_decoded, sport_names, own):
+    """[(sport, mode, mode is a multisport)] for each target mode other than `own` that uses
+    the target's sport of that name - the one apply_copy would replace (the first with it)."""
+    ex = target_decoded["exercise_modes"]
+    out = []
+    for name in sport_names:
+        hit = next((i for i, m in enumerate(ex) if m["Settings"]["Name"] == name), None)
+        if hit is None:
+            continue
+        for s in target_decoded["sport_modes"]:
+            if s["Name"] != own and hit in s["Exercises"]:
+                out.append((name, s["Name"], sm.is_multisport(s)))
+    return out
+
+
 def plan_copy(source_decoded, target_decoded, target_model, names=None, source_model="Emu",
               rows=None):
     """What copying would do. Nothing is changed. Returns
@@ -378,6 +393,8 @@ def plan_copy(source_decoded, target_decoded, target_model, names=None, source_m
     used, multi = sm.counts(target_decoded)
     wanted = None if names is None else set(names)
     modes, names_seen = [], set()
+    ticked = {cut_name(s["Name"], limits["maxNameLength"]) for s in source_decoded["sport_modes"]
+              if wanted is None or s["Name"] in wanted}
 
     for slot in source_decoded["sport_modes"]:
         entry = {"name": slot["Name"], "kind": "multisport" if sm.is_multisport(slot)
@@ -426,6 +443,28 @@ def plan_copy(source_decoded, target_decoded, target_model, names=None, source_m
             _m, ch = adapt_mode(source_decoded["exercise_modes"][ix], source_model,
                                 target_model, rows)
             entry["changes"] += ch
+
+        # A sport is placed by its name (apply_copy's place()): when the target already has
+        # one with that name, it is replaced in place, and every other mode of the target
+        # using it changes too (Codex review #3). A multisport may not change another mode
+        # nobody ticked; a single mode's own replacement is said in its changes.
+        legs_cut = []
+        for ix in slot["Exercises"]:
+            n = cut_name(source_decoded["exercise_modes"][ix]["Settings"]["Name"],
+                         limits["maxNameLength"])
+            if n not in legs_cut:
+                legs_cut.append(n)
+        hit_by_others = [(leg, user, multi_user) for leg, user, multi_user
+                         in _other_users(target_decoded, legs_cut, tgt_name)
+                         if user not in ticked]
+        if sm.is_multisport(slot) and hit_by_others:
+            leg, user, _m = hit_by_others[0]
+            entry["blocked"] = (f"its {leg!r} sport would also replace the {tname}'s own "
+                                f"{user!r} mode, which is not ticked: tick {user!r} too, or "
+                                f"rename one of them")
+            continue
+        entry["changes"] += [f"also changes the {leg!r} sport inside {user!r}"
+                             for leg, user, _m in hit_by_others]
 
         if action == "copy" and used >= limits["maxSportModes"]:
             entry["blocked"] = (f"no room: the {tname} holds {limits['maxSportModes']} sport "

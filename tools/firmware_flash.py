@@ -89,6 +89,66 @@ def parse_container(path):
     return header, payload
 
 
+# What the 32-byte header says, read from the 7 official files in assets/Firmware
+# (2026-12-19, Codex review #10): the watch codename sits at byte 14, NUL-padded, up to byte
+# 30. SFI1 (Ambit1) writes it plainly and closes the header with a CRC-16/CCITT-FALSE of bytes
+# 0..29, little-endian. SFI2ST hides bytes 8..31 under the same 16-byte key as the payload
+# (tools/emu/sfi2.py), with byte j XORed by KEY[(j + 12) % 16]; its payload is a table of
+# 612-byte blocks that must come out whole.
+SFI_KEY = bytes.fromhex("52546f74cd97605c4584d651bccb2f3d")
+SFI2_BLOCK = 612
+SFI2_BLOCK_SIG = b"\x5d\x36\x0a\x00"
+SFI2_PARTS = (0x104, 0x107)      # the watch program and the serial-flash image
+SFI1_MIN_PAYLOAD = 64 * 1024     # the one real Ambit1 file is 451684 bytes
+
+
+def _crc16_ccitt(data):
+    c = 0xFFFF
+    for b in data:
+        c ^= b << 8
+        for _ in range(8):
+            c = ((c << 1) ^ 0x1021) & 0xFFFF if c & 0x8000 else (c << 1) & 0xFFFF
+    return c
+
+
+def container_model(header):
+    """The watch codename this firmware file is for ("Emu", "Finch", "Kaka", "Hoopoe",
+    "Bluebird", ...), from its own header."""
+    if header.startswith(b"SFI2ST"):
+        plain = bytes(c ^ SFI_KEY[(j + 12) % 16] for j, c in enumerate(header[:30]))
+    else:
+        plain = header
+    return plain[14:30].split(b"\0", 1)[0].decode("ascii", "replace")
+
+
+def container_problem(header, payload):
+    """Why this file must not be sent, or None. Only a whole file passes: a cut-off
+    download or an empty payload used to go all the way to the commit (Codex review #10)."""
+    if len(header) < HEADER_LEN or not payload:
+        return "the firmware file is cut off (no payload after its header)"
+    if header.startswith(b"SFI1"):
+        if header[30:32] != _crc16_ccitt(header[:30]).to_bytes(2, "little"):
+            return "the firmware file's header is damaged (checksum mismatch)"
+        if len(payload) < SFI1_MIN_PAYLOAD:
+            return f"the firmware file is too short ({len(payload)} bytes): cut off?"
+        return None
+    dec = bytes(c ^ SFI_KEY[i % 16] for i, c in enumerate(payload))
+    start = next((p for p in range(0, min(len(dec), 8192)) if all(
+        dec[p + n * SFI2_BLOCK:p + n * SFI2_BLOCK + 4] == SFI2_BLOCK_SIG for n in range(6))), None)
+    if start is None:
+        return "the firmware file has no block table: damaged or not a watch firmware"
+    if (len(dec) - start) % SFI2_BLOCK:
+        return "the firmware file ends inside a block: the download was cut off"
+    parts = set()
+    for off in range(start, len(dec), SFI2_BLOCK):
+        if dec[off:off + 4] != SFI2_BLOCK_SIG:
+            return f"the firmware file has a damaged block at byte {32 + off}"
+        parts.add(struct.unpack_from("<H", dec, off + 6)[0])
+    if not set(SFI2_PARTS) <= parts:
+        return "the firmware file is missing part of the firmware"
+    return None
+
+
 def session_tick():
     """The free first u32 of the 0x0e00 prefix. The watch ignores it (proven: the same
     file installed with 5 different values across the captures), and it looks like a host

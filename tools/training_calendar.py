@@ -74,6 +74,7 @@ import workout_install as WI
 from training_program import watch_holds
 from ambit_pcap import FlashImage
 from write_nav import CMD_DEVICE_INFO, Link, read_flash, read_memory_map, send_plan
+from restore_apps_custommodes import apps_used_extent
 
 # Managed (calendar-installed) entries read "Www dd/mm name" (e.g. "Tue 20/10 Beep5s"); older
 # syncs wrote "dd/mm_name", still matched here so a re-sync RENAMES them (plan_diff drops the
@@ -599,20 +600,38 @@ def sync(link, plan, today, write, json_out, auto_start=None):
     writes = [] if apps_unchanged else [("Apps", apps_base, new_apps_bytes)]
     if new_cm_bytes is not None:
         writes.append(("CustomModes", cm_base, new_cm_bytes))
-    backup = None
+    backup = apps_backup = None
     if writes:
         # A restore point for the sport modes, in ~/SommetBackups (not next to this file:
         # the backend also runs sync() in its own process for Bluetooth, and a packaged app's
-        # program folder is temporary or read-only).
+        # program folder is temporary or read-only). The workouts too: the two are a pair
+        # (each rule points at a workout by its place in the list, Codex review #9).
         backup = str(backup_path("CustomModes_pre_calendar", serial))
         pathlib.Path(backup).write_bytes(current_cm)
+        apps_backup = str(backup_path("Apps_pre_calendar", serial))
+        pathlib.Path(apps_backup).write_bytes(bytes(current_apps))
     for name, base, blob in writes:
         fi = FlashImage(); fi.write(base, blob)
         send_plan(link, fi, [(name, base, blob), ("t", base, None)], commit=False)
+    if new_cm_bytes is not None:
+        # Read back and roll back on a mismatch - a CustomModes write once landed 54 bytes
+        # shifted (2026-08-25, workout_install.py) and scrambled every mode after the target.
+        back = bytes(read_flash(link, cm_base, len(new_cm_bytes), label="CustomModes (verify)"))
+        if back != bytes(new_cm_bytes):
+            restored = roll_back_pair(link, apps_base, current_apps, not apps_unchanged,
+                                      cm_base, current_cm)
+            result.update(ok=False, written=True, autoStart=[], rolledBack=restored)
+            result["error"] = (
+                "sport modes read back wrong after the write; put back the previous workouts "
+                "and sport modes (checked)" if restored else
+                "sport modes read back wrong after the write, and putting back the previous "
+                f"ones did not read back right either. Backups: {apps_backup} and {backup}")
+            print(json.dumps(result) if json_out else f"  !! {result['error']}")
+            return result
     # Remember what is on the watch now: new installs get their workout's fingerprint, the
     # rest keep theirs (one never recorded gets the plan's - see edited_labels). Another
-    # device's are not this computer's (left_to_others). Saved before the sport-mode check
-    # below, which can return early: the workouts are on the watch either way.
+    # device's are not this computer's (left_to_others). Saved only once the write stands:
+    # a rollback puts the old workouts back, and their old fingerprints with them.
     on_watch = {e["name"] for e in apps.decode(new_apps_bytes) if is_managed(e["name"])}
     fresh = {}
     for name in on_watch:
@@ -621,23 +640,10 @@ def sync(link, plan, today, write, json_out, auto_start=None):
         elif name in installed:
             fresh[name] = installed[name]
     save_installed(serial, fresh)
-    if new_cm_bytes is not None:
-        # Read back and roll back on a mismatch - a CustomModes write once landed 54 bytes
-        # shifted (2026-08-25, workout_install.py) and scrambled every mode after the target.
-        back = bytes(read_flash(link, cm_base, len(new_cm_bytes), label="CustomModes (verify)"))
-        if back != bytes(new_cm_bytes):
-            old = bytes(current_cm[:cm.used_extent(current_cm)])
-            fi = FlashImage(); fi.write(cm_base, old)
-            send_plan(link, fi, [("CustomModes (rollback)", cm_base, old), ("t", cm_base, None)],
-                      commit=False)
-            result.update(ok=False, written=True, autoStart=[],
-                          error="sport modes read back wrong after the write; restored the "
-                                "previous sport modes (workouts were installed, auto-start was not)")
-            print(json.dumps(result) if json_out else f"  !! {result['error']}")
-            return result
     result["written"] = bool(writes)
     result["customModesWritten"] = new_cm_bytes is not None
     result["backup"] = backup
+    result["appsBackup"] = apps_backup
     if json_out:
         print(json.dumps(result))
     elif writes:
@@ -645,6 +651,24 @@ def sync(link, plan, today, write, json_out, auto_start=None):
     else:
         print("  already up to date: nothing written")
     return result
+
+
+def roll_back_pair(link, apps_base, old_apps, apps_written, cm_base, old_cm):
+    """Puts the workouts (when this sync wrote them) and the sport modes back as they were
+    before the sync, each as only its used extent, then reads both back. True only when both
+    read back exactly. The two go together: restoring only the sport modes left their rules
+    pointing at the new workout list, where a removed workout shifts every later one (Codex
+    review #9)."""
+    old_cm = bytes(old_cm[:cm.used_extent(old_cm)])
+    pair = [("CustomModes (rollback)", cm_base, old_cm)]
+    if apps_written:
+        old_apps = bytes(old_apps[:apps_used_extent(old_apps)])
+        pair.insert(0, ("Apps (rollback)", apps_base, old_apps))
+    for name, base, blob in pair:
+        fi = FlashImage(); fi.write(base, blob)
+        send_plan(link, fi, [(name, base, blob), ("t", base, None)], commit=False)
+    return all(bytes(read_flash(link, base, len(blob), label=name.replace("rollback", "verify")))
+               [:len(blob)] == blob for name, base, blob in pair)
 
 
 def remove_native_entry(current_apps_bytes, name):

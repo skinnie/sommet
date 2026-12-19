@@ -159,6 +159,27 @@ class SkipsWhatTheWatchHolds(unittest.TestCase):
         self.assertEqual(self.run_main("--plan", self.plan(30))[1]["written"], True)
         self.assertEqual(self.watch.writes, 2)
 
+    def test_a_card_write_that_reads_back_wrong_is_an_error(self):
+        # Codex review #17: the USB --write path reported success without reading back.
+        real = self.watch.send_plan
+        def stores_other_bytes(link, flash, layout, commit=True):
+            real(link, flash, layout, commit)
+            self.watch.region = b"\x00" + self.watch.region[1:]
+        self.watch.send_plan = stores_other_bytes
+        TP.send_plan = stores_other_bytes
+        code, res = self.run_main("--plan", self.plan(30))
+        self.assertEqual((code, res["ok"]), (2, False))
+        self.assertIn("read back wrong", res["error"])
+        code, res = self.run_main("--clear")
+        self.assertEqual((code, res["ok"]), (2, False))
+
+    def test_a_good_card_write_is_read_back(self):
+        reads = []
+        real = TP.read_flash
+        TP.read_flash = lambda link, base, size, label=None: reads.append(label) or real(link, base, size, label)
+        self.assertEqual(self.run_main("--plan", self.plan(30))[0], 0)
+        self.assertIn("TrainingProgram (verify)", reads)
+
     def test_watch_holds_compares_bytes_too(self):
         blob = b"\x01" * 40
         self.watch.hash = hashlib.sha256(blob).hexdigest().upper()

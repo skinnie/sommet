@@ -406,8 +406,17 @@ def write_and_verify(link, flash, layout):
     if problem:
         return problem[1]
     send_plan(link, flash, layout, commit=False)
+    return read_back_problem(link, layout)
+
+
+def read_back_problem(link, layout):
+    """Reads the TrainingProgram region back after send_plan and returns None when it holds
+    exactly the layout's bytes, else an error string. Both paths use it: Bluetooth through
+    write_and_verify, and since 2026-12-19 the USB --write path too, which used to report
+    success without looking (Codex review #17)."""
+    base, blob = layout[0][1], bytes(layout[0][2])
     back = bytes(read_flash(link, base, len(blob), label="TrainingProgram (verify)"))
-    if back != blob:
+    if back[:len(blob)] != blob:
         diff = next((i for i, (a, b) in enumerate(zip(back, blob)) if a != b), min(len(back), len(blob)))
         return f"the Today cards read back wrong after the write (first difference at byte {diff})"
     return None
@@ -549,6 +558,11 @@ def main():
         total = sum(len(payload) for _, payload, _ in link.sent)
         print(f"\n{len(link.sent)} messages, {total} payload bytes"
               + ("" if args.write else " — nothing was emitted"))
+        wrong = read_back_problem(link, layout) if args.write else None
+        if wrong:
+            print(f"  {wrong}")
+            emit_json(False, error=wrong)
+            return 2
         emit_json(True, **info, **_plans_on(link, args))
         return 0
 
@@ -591,6 +605,11 @@ def main():
     print(f"\n{len(link.sent)} messages, {total} payload bytes, "
           f"{reports} reports of 64 bytes"
           + ("" if args.write else " — nothing was emitted"))
+    wrong = read_back_problem(link, layout) if args.write else None
+    if wrong:
+        print(f"  {wrong}")
+        emit_json(False, error=wrong)
+        return 2
     if args.clear:
         emit_json(True, count=0, dates=[], cleared=True)
     return 0

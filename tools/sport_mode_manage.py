@@ -654,6 +654,14 @@ def copy_into(decoded, source_blob, source_model, target_model, names=None, exac
     naming each one, so nothing half-done is ever written."""
     import sport_mode_copy as smc                                    # noqa: PLC0415
     source = custom_modes.decode(source_blob)
+    if names is not None:
+        # Every name asked for must be on the source watch: a typo with --exact used to
+        # leave a watch with no sport modes at all (Codex review #1).
+        have = {s["Name"] for s in source["sport_modes"]}
+        missing = [n for n in names if n not in have]
+        if missing:
+            raise LimitError("not on the watch copied from: " + ", ".join(repr(n) for n in missing)
+                             + " (it has: " + ", ".join(sorted(have)) + ")")
     target = copy.deepcopy(decoded)
     if exact:
         target["exercise_modes"] = []
@@ -669,8 +677,13 @@ def copy_into(decoded, source_blob, source_model, target_model, names=None, exac
     if blocked:
         raise LimitError("these sport modes can't be copied - untick them first: "
                          + "; ".join(blocked))
-    return smc.apply_copy(plan, source, target, target_model, source_model=source_model,
-                          now=now)
+    if not any(m["action"] in ("copy", "replace") for m in plan["modes"]):
+        raise LimitError("nothing would be copied, so nothing is written")
+    out = smc.apply_copy(plan, source, target, target_model, source_model=source_model,
+                         now=now)
+    if not out["sport_modes"]:
+        raise LimitError("the watch would be left with no sport modes; nothing is written")
+    return out
 
 
 def describe(decoded, rows, variant=DEFAULT_VARIANT):
