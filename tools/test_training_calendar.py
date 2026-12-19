@@ -116,6 +116,21 @@ class RemoveKeepsRulesOnTheirWorkout(unittest.TestCase):
         self.assertEqual(self.writes, ["Apps", "CustomModes"])
         self.assertEqual(self.built[-1]["exercise_modes"][0]["Rules"], [{"RuleIdx": 2}])
 
+    def test_a_failed_read_back_puts_back_only_the_workouts(self):
+        # Codex round 3, #9: the undo also rewrote sport modes the removal never changed.
+        self.decoded["exercise_modes"][0]["Rules"] = []
+        real_read = TC.read_flash
+
+        def read(link, base, size, label=None):
+            if label == "Apps (verify)":
+                raise TimeoutError("no reply")
+            return real_read(link, base, size, label)
+        self.addCleanup(setattr, TC, "read_flash", real_read)
+        TC.read_flash = read
+        r = self.run_remove()
+        self.assertFalse(r["ok"])
+        self.assertEqual(self.writes, ["Apps", "Apps (rollback)"])
+
     def test_no_rule_touched_writes_apps_only(self):
         self.decoded["exercise_modes"][0]["Rules"] = []
         r = self.run_remove()

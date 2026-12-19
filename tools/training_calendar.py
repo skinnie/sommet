@@ -717,7 +717,9 @@ def roll_back_pair(link, apps_base, old_apps, apps_written, cm_base, old_cm, cm_
             apps_left = True
         else:
             pair.append(("Apps (rollback)", apps_base, bytes(old_apps[:apps_used_extent(old_apps)])))
-    if cm_written or (apps_written and not apps_left):
+    # Sport modes go back only when this run wrote them: untouched, they already match the old
+    # workout list the rollback restores (Codex round 3, #9).
+    if cm_written:
         pair.append(("CustomModes (rollback)", cm_base, bytes(old_cm[:cm.used_extent(old_cm)])))
     for name, base, blob in pair:
         fi = FlashImage(); fi.write(base, blob)
