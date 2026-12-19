@@ -154,7 +154,9 @@ def container_problem(header, payload):
         parts.add(f[3])
     if not set(SFI2_PARTS) <= parts:
         return "the firmware file is missing part of the firmware"
-    if f[3] != SFI2_PARTS[0] or (((f[10] << 16) | f[9]) & 0xFFFF) != 0x7E00:
+    # The low word alone also matches earlier pages in other banks.
+    last_page = 0x47E00 if header.startswith(b"SFI1") else 0x87E00
+    if f[3] != SFI2_PARTS[0] or ((f[10] << 16) | f[9]) != last_page:
         return "the firmware file does not end with the watch program's last block: cut off?"
     return None
 

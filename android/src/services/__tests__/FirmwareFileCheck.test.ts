@@ -32,6 +32,11 @@ describe('firmware file checks', () => {
   maybe('a file for another model is refused', () => {
     expect(containerProblem(read('Emu'), 'Finch')).toContain('for Emu');
   });
+  maybe('rejects a last page in the wrong memory bank', () => {
+    const bad = read('Emu');
+    bad[bad.length - 612 + 20] ^= 0x0c;
+    expect(containerProblem(bad, 'Emu')).not.toBeNull();
+  });
   maybe('a cut-off or damaged file is refused', () => {
     const buf = read('Emu');
     expect(containerProblem(buf.slice(0, buf.length / 2 + 5), 'Emu')).toContain('cut off');

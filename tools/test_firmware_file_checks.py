@@ -51,6 +51,16 @@ class FileChecks(unittest.TestCase):
         self.assertIsNotNone(FF.container_problem(header, payload[:len(payload) // 2 + 5]))
         self.assertIsNotNone(FF.container_problem(header, payload[:5000]))
 
+    def test_wrong_last_page_bank_is_refused(self):
+        for model in ("Emu", "Bluebird"):
+            if not have(model):
+                continue
+            with self.subTest(model=model):
+                header, payload = FF.parse_container(FIRMWARE / FILES[model])
+                bad = bytearray(payload)
+                bad[-612 + 20] ^= 0x0C  # swap banks 4 and 8, keeping the low word
+                self.assertIsNotNone(FF.container_problem(header, bad))
+
     def test_a_file_cut_at_a_block_boundary_is_refused(self):
         # Codex round 2, #10: whole trailing blocks could go missing unnoticed.
         for model in ("Emu", "Kaka", "Hoopoe", "Bluebird"):
