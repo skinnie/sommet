@@ -633,11 +633,14 @@ def sync(link, plan, today, write, json_out, auto_start=None):
     # target. The workouts are read back too, and a read that fails is a mismatch as well
     # (Codex round 2, #9).
     problem = None
+    apps_verified = apps_unchanged
     try:
         if not apps_unchanged:
             back = bytes(read_flash(link, apps_base, len(new_apps_bytes), label="Apps (verify)"))
             if back[:len(new_apps_bytes)] != bytes(new_apps_bytes):
                 problem = "the workouts read back wrong after the write"
+            else:
+                apps_verified = True
         if problem is None and new_cm_bytes is not None:
             back = bytes(read_flash(link, cm_base, len(new_cm_bytes), label="CustomModes (verify)"))
             if back[:len(new_cm_bytes)] != bytes(new_cm_bytes):
@@ -652,6 +655,13 @@ def sync(link, plan, today, write, json_out, auto_start=None):
         except (RuntimeError, OSError, TimeoutError):
             restored = False
         result.update(ok=False, written=True, autoStart=[], rolledBack=restored)
+        if apps_left and not apps_verified:
+            # An erased directory cannot be restored. Nothing confirms what is there now.
+            result["rolledBack"] = False
+            result["error"] = (f"{problem}. The workouts on the watch could not be verified. "
+                               f"Backups: {apps_backup} and {backup}")
+            print(json.dumps(result) if json_out else f"  !! {result['error']}")
+            return result
         if restored and apps_left:
             result["error"] = (f"{problem}; put back the previous sport modes (checked). The watch "
                                "had no workouts before, so the new ones stay")

@@ -633,6 +633,21 @@ class RollbackPutsBackThePair(SyncReinstallsEdits):
         self.assertIn("new ones stay", r["error"])
         self.assertEqual(list(TC.load_installed("8A15TEST")), [TC.entry_label("2026-10-24", "Test")])
 
+    def test_unverified_first_install_is_not_recorded(self):
+        self.apps = b"\xff" * 72
+        real = TC.read_flash
+
+        def failed_read(link, base, size, label=None):
+            if label == "Apps (verify)":
+                raise TimeoutError("no reply")
+            return real(link, base, size, label)
+
+        TC.read_flash = failed_read
+        result = self.sync([{"s": 600}])
+        self.assertFalse(result["ok"])
+        self.assertEqual(TC.load_installed("8A15TEST"), {})
+        self.assertNotIn("new ones stay", result["error"])
+
     def test_a_read_back_that_fails_still_rolls_back(self):
         real = TC.read_flash
         calls = []

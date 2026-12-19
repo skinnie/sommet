@@ -246,9 +246,6 @@ export async function syncCalendar(
     if (!await writeRegion(apps.base, bytesToBase64(newAppsBytes), newAppsBytes.length)) {
       onState({ phase: 'error', error: 'Apps region write was not acknowledged.' }); return null;
     }
-    // The workouts are on the watch: record which are this tablet's before the checks below.
-    await saveInstalled(serial, installRecord(decodeApps(newAppsBytes).map((e) => e.name), planLabels, mine))
-      .catch(() => { /* next sync: the plan's still count as its own */ });
     if (cmImage) {
       onState({ phase: 'writingModes' });
       if (!await writeCustomModesRaw(bytesToBase64(cmImage))) {
@@ -261,6 +258,9 @@ export async function syncCalendar(
     if (!bytesEqualPrefix(appsBack, newAppsBytes, newAppsBytes.length)) {
       onState({ phase: 'error', error: 'Apps region read back different bytes than written.' }); return null;
     }
+    // Record ownership only after the watch returns the expected Apps bytes.
+    await saveInstalled(serial, installRecord(decodeApps(newAppsBytes).map((e) => e.name), planLabels, mine))
+      .catch(() => { /* next sync: the plan's still count as its own */ });
     if (cmImage) {
       const cmBack = base64ToBytes(await readCustomModesRaw());
       if (!bytesEqualPrefix(cmBack, cmImage, cmImage.length)) {

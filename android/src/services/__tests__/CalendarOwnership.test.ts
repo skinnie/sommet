@@ -185,3 +185,13 @@ test('an edit naming a missing sport mode keeps the version already on the watch
   expect(r!.failed[0].error).toContain('edit not sent');
   expect(Array.from(decodeApps(mockFlash).find((e) => e.name === own)!.binary)).toEqual(Array.from(before));
 });
+
+test('an unverified Apps write does not update the installation record', async () => {
+  const usb = require('../../native/AmbitUsbModule');
+  mockFlash = fakeAppsRegion(['Manual']);
+  usb.writeRegion.mockImplementationOnce(async () => true); // acknowledged but unchanged
+  const result = await sync([{ date: '2026-10-31', mode: 'Running', workoutName: 'New', compiled }],
+    new Date(2026, 9, 31));
+  expect(result).toBeNull();
+  expect(record()).toBeNull();
+});
