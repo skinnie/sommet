@@ -1422,10 +1422,16 @@ PageFlickable {
                     // on the next link, and over the cable when the watch is plugged in
                     // ("failed"). A watch whose settings have no pairing list gets nothing
                     // written ("unsupported"); a pairing that holds no key
-                    // can only be made again ("no_key").
+                    // can only be made again ("no_key"). While another watch is on the cable
+                    // no try can start ("cable", watch-protocol 12).
                     Text {
                         visible: DeviceService.blePairingFixNotice.length > 0
-                        text: DeviceService.blePairingFixNotice === "unsupported"
+                        text: DeviceService.blePairingFixNotice === "cable"
+                              ? qsTr("Unplug the watch that is on the cable. Sommet can only " +
+                                     "finish pairing this watch while no watch is on the " +
+                                     "cable, and until then it may not reconnect after it " +
+                                     "sleeps.")
+                              : DeviceService.blePairingFixNotice === "unsupported"
                               ? qsTr("Sommet can't finish pairing this watch model by itself " +
                                      "yet, so it may not reconnect to this computer after it " +
                                      "sleeps. To keep it paired, turn on Settings → Keep " +

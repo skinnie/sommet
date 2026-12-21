@@ -337,6 +337,9 @@ class AfterPairing:
         self.session_tries = 0
         self.last_try = None
         self.last_cable_try = None
+        # The watch waiting for the fix is linked by Bluetooth, but another watch is on the
+        # cable, so no try can start (watch-protocol 12): Home says to unplug it.
+        self.blocked_by_cable = False
         self.pending, self.final = self._load()
 
     NOTICES = ("unsupported", "no_key")
@@ -403,8 +406,11 @@ class AfterPairing:
         return bool(p and p.get("error"))
 
     def notice(self):
-        """What Home says, or "": "failed" (tries so far did not work; it keeps trying),
+        """What Home says, or "": "cable" (the watch waiting for the fix is linked, another
+        watch is on the cable), "failed" (tries so far did not work; it keeps trying),
         "unsupported" or "no_key" (final, until the next pairing or Forget)."""
+        if self.pending is not None and self.blocked_by_cable:
+            return "cable"
         return "failed" if self.failed() else (self.final or "")
 
     def due_over_ble(self, status, usb_present):
@@ -413,8 +419,10 @@ class AfterPairing:
         talk to that watch instead (the backend's own rule, server.use_ble)."""
         p = self.pending
         if p is None:
+            self.blocked_by_cable = False
             return False
         linked = bool(status.get("handshake_done")) and status.get("linked_device") == p["device"]
+        self.blocked_by_cable = linked and bool(usb_present)
         if not linked:
             self.session = None
             return False

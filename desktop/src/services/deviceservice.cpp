@@ -817,7 +817,7 @@ void DeviceService::watchBleStatus(const QJsonObject &obj)
     }
     const bool done = obj.value(QStringLiteral("handshake_done")).toBool();
     const bool subscribed = obj.value(QStringLiteral("subscribed")).toBool();
-    // Linux: "failed", "unsupported" or "no_key" (tools/ble_bond_fix.py AfterPairing.notice).
+    // Linux: "cable", "failed", "unsupported" or "no_key" (tools/ble_bond_fix.py AfterPairing.notice).
     const QString fixNotice = obj.value(QStringLiteral("pairing_fix")).toObject()
                                   .value(QStringLiteral("notice")).toString();
     if (fixNotice != m_blePairingFixNotice) {

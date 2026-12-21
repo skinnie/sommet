@@ -164,6 +164,31 @@ class AfterPairingRules(unittest.TestCase):
         self.assertFalse(fix.due_over_ble(linked(), True))     # a watch on the cable: never BLE
         self.assertTrue(fix.due_over_ble(linked(), False))
 
+    def test_another_watch_on_the_cable_is_said_while_the_fix_waits(self):
+        # 2026-12-19: the Peak paired with the Vertical on the cable; the fix never ran, the
+        # Peak dropped the pairing at its first link drop and nothing had said why.
+        fix = self.make()
+        fix.paired(DEV, ADDR, "public")
+        self.assertEqual(fix.notice(), "")
+        fix.due_over_ble(linked(), True)
+        self.assertEqual(fix.notice(), "cable")                # the new watch waits on it
+        fix.due_over_ble(linked(), False)                      # unplugged
+        self.assertEqual(fix.notice(), "")
+        fix.due_over_ble(linked(), True)
+        self.clock.t += B.AfterPairing.SETTLE_S
+        fix.due_over_ble(linked(), False)
+        self.assertEqual(fix.try_now(True), {"ok": True, "state": "fix"})
+        fix.due_over_ble(linked(), True)
+        self.assertEqual(fix.notice(), "")                     # done: nothing waits
+
+    def test_the_cable_is_not_said_for_a_watch_not_linked(self):
+        fix = self.make()
+        fix.paired(DEV, ADDR, "public")
+        fix.due_over_ble(linked(dev="dev_11_22_33_44_55_66"), True)
+        self.assertEqual(fix.notice(), "")
+        fix.due_over_ble(linked(done=False), True)
+        self.assertEqual(fix.notice(), "")
+
     def test_a_random_adapter_address_is_not_written(self):
         fix = self.make()
         fix.paired(DEV, ADDR, "random")
