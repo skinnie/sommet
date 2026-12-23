@@ -427,9 +427,9 @@ def fill_default_mode(entries, decoded):
                 activity = int(activity) if activity is not None else None
             except (TypeError, ValueError):
                 activity = None
-            default = default_mode_name(decoded, activity)
-            if default:
-                e["mode"] = default
+            # "" when the watch gives none: sync() then lists that workout as failed (no sport
+            # mode named "") instead of a KeyError on an entry sent with no "mode" at all.
+            e["mode"] = default_mode_name(decoded, activity) or ""
 
 
 def sync(link, plan, today, write, json_out, auto_start=None):

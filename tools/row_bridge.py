@@ -149,12 +149,15 @@ def row_is_multi_value(template, row_name):
             and row_name == "BOTTOM")
 
 
-def allowed_field_ids(catalogue, activity_id, template, row_name):
+def allowed_field_ids(catalogue, activity_id, template, row_name, variant=None):
     """The watch field ids SuuntoLink would offer for this row, or None if it has no menu.
 
-    Keyed the way SuuntoLink keys it: by the mode's activity, the display's type and which
-    row. Ids we cannot write are dropped here rather than offered and then failing."""
-    per_type = catalogue["availability"].get(str(activity_id))
+    Keyed the way SuuntoLink keys it: by the watch (`variant`, a codename; None = the Peak's
+    table), the mode's activity, the display's type and which row. Ids we cannot write are
+    dropped here rather than offered and then failing."""
+    table = (catalogue.get("availabilityByVariant") or {}).get(variant) \
+        or catalogue["availability"]
+    per_type = table.get(str(activity_id))
     if not per_type:
         return None
     per_row = per_type.get(TEMPLATE_TO_DISPLAY_TYPE.get(template, ""), {})

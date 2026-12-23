@@ -166,7 +166,7 @@ def cut_name(name, max_bytes):
 
 # --- turning one source mode into the target's form --------------------------------------
 
-def _adapt_screen(disp, drop, model_name, rows=None, activity=None):
+def _adapt_screen(disp, drop, model_name, rows=None, activity=None, variant=None):
     """(new display or None if the whole screen goes, [change notes])."""
     notes = []
     d = copy.deepcopy(disp)
@@ -187,7 +187,7 @@ def _adapt_screen(disp, drop, model_name, rows=None, activity=None):
         allowed = None
         if rows is not None and isinstance(slot, int) and slot < len(_ROW_SLOT):
             allowed = row_bridge.allowed_field_ids(rows, activity, d.get("Template"),
-                                                   _ROW_SLOT[slot])
+                                                   _ROW_SLOT[slot], variant=variant)
         for cand in SUBSTITUTES_IDS.get(fid, []):
             if cand is None or cand in drop:
                 continue
@@ -195,9 +195,12 @@ def _adapt_screen(disp, drop, model_name, rows=None, activity=None):
                 continue
             if cand in on_screen:
                 # Already in another row's cycling list: move it up into this single spot,
-                # if that list keeps at least one value. Otherwise leave this spot Empty.
+                # if that list keeps at least one value the target has (values it lacks go
+                # later anyway). Otherwise leave this spot Empty.
                 donor = next((g for g in d["Fields"] if g is not f and g["Type"] == 0
-                              and cand in g["Shortcuts"] and len(g["Shortcuts"]) > 1), None)
+                              and cand in g["Shortcuts"]
+                              and len([x for x in g["Shortcuts"] if x not in drop
+                                       and x not in APP_FIELD_IDS]) > 1), None)
                 if f["Type"] == 0 or donor is None:
                     continue
                 donor["Shortcuts"].remove(cand)
@@ -230,8 +233,12 @@ def _adapt_screen(disp, drop, model_name, rows=None, activity=None):
 
 
 def _all_lacking(disp, drop):
-    ids = [i for f in disp["Fields"] for i in [f["Type"], *f["Shortcuts"]] if i]
-    return bool(ids) and all(i in drop or i in APP_FIELD_IDS for i in ids)
+    """Every row the screen shows is one the target lacks. Suunto App rows don't count: they
+    are emptied on every copy, the target lacks nothing there (code review 2026-12-23: a
+    screen of App rows was dropped even Peak to Peak, as rows the Peak "doesn't have")."""
+    ids = [i for f in disp["Fields"] for i in [f["Type"], *f["Shortcuts"]]
+           if i and i not in APP_FIELD_IDS]
+    return bool(ids) and all(i in drop for i in ids)
 
 
 def _filled(disp):
@@ -261,11 +268,12 @@ def adapt_mode(mode, source_model, target_model, rows, settings_only=False):
     new_user, row_notes, app_rows, graph_notes = [], set(), 0, []
     sub_notes = set()
     for i, d in enumerate(user, 1):
-        nd, notes = _adapt_screen(d, drop, tname, rows, s.get("ActivityID"))
+        nd, notes = _adapt_screen(d, drop, tname, rows, s.get("ActivityID"), target_model)
         if nd is None:
             graph_notes.append(f"screen {i} dropped: {notes[0]}")
             continue
-        if _all_lacking(d, drop) and _filled(nd) < 2:
+        # Kept when the substitutes fill at least two rows, or every row of a smaller screen.
+        if _all_lacking(d, drop) and _filled(nd) < min(2, len(nd["Fields"])):
             graph_notes.append(f"screen {i} dropped: none of its rows exist on the {tname}")
             continue
         app_rows += notes.count("app")

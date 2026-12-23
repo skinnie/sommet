@@ -123,24 +123,36 @@ function main() {
     return menuIndex.get(key);
   };
 
-  const availability = {};
-  for (const activityId of activityIds) {
-    const perType = {};
-    for (const [typeName, type] of Object.entries(sm.DisplayType)) {
-      const perRow = {};
-      for (const [rowName, rowId] of Object.entries(sm.FieldId)) {
-        let menu;
-        try {
-          menu = sm.getDisplayRows(VARIANT, type, rowId, activityId);
-        } catch (e) {
-          continue;                        // this row does not exist for this display type
+  const availabilityFor = variantCode => {
+    const table = {};
+    for (const activityId of activityIds) {
+      const perType = {};
+      for (const [typeName, type] of Object.entries(sm.DisplayType)) {
+        const perRow = {};
+        for (const [rowName, rowId] of Object.entries(sm.FieldId)) {
+          let menu;
+          try {
+            menu = sm.getDisplayRows(variantCode, type, rowId, activityId);
+          } catch (e) {
+            continue;                      // this row does not exist for this display type
+          }
+          if (!menu || menu.size === 0) continue;
+          perRow[rowName] = intern([...menu].map(([cat, ids]) => [cat, ids]));
         }
-        if (!menu || menu.size === 0) continue;
-        perRow[rowName] = intern([...menu].map(([cat, ids]) => [cat, ids]));
+        if (Object.keys(perRow).length) perType[typeName] = perRow;
       }
-      if (Object.keys(perRow).length) perType[typeName] = perRow;
+      table[activityId] = perType;
     }
-    availability[activityId] = perType;
+    return table;
+  };
+  const availability = availabilityFor(VARIANT);
+  // The other watches a sport mode can be copied or edited for get their own menus where
+  // SuuntoLink offers them something different (code review 2026-12-23: a copy to a Traverse
+  // checked its substitutes against the Peak's menus). Same table = not repeated.
+  const availabilityByVariant = {};
+  for (const other of ['Finch', 'Ibisbill', 'Kaka', 'Jabiru', 'Loon']) {
+    const table = availabilityFor(other);
+    if (JSON.stringify(table) !== JSON.stringify(availability)) availabilityByVariant[other] = table;
   }
 
   // --- what a NEWLY CREATED sport mode starts out as ---------------------------------
@@ -259,6 +271,7 @@ function main() {
     rows,
     menus,
     availability,
+    availabilityByVariant,
   };
 
   const json = JSON.stringify(out, null, 2) + '\n';

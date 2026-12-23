@@ -34,6 +34,14 @@ class DefaultMode(unittest.TestCase):
         TC.fill_default_mode(e, {"exercise_modes": []})
         self.assertEqual(e[0]["mode"], "")
 
+    def test_no_modes_and_no_mode_key_still_gives_a_mode_key(self):
+        # Code review 2026-12-23: sync() reads e["mode"]; an entry sent with no "mode" at all to
+        # a watch whose modes decode to none raised KeyError (no JSON reply) instead of listing
+        # that workout as failed.
+        e = [{"date": "2026-12-18", "workout": {}}]
+        TC.fill_default_mode(e, {"exercise_modes": []})
+        self.assertEqual(e[0]["mode"], "")
+
 
 if __name__ == "__main__":
     unittest.main()

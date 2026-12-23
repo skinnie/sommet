@@ -253,5 +253,61 @@ class AlphaGetsClosestRows(unittest.TestCase):
         self.assertFalse(any(" shown as " in x for x in entry(plan, "Cycling")["changes"]))
 
 
+class CodeReviewFindings(unittest.TestCase):
+    """Code review 2026-12-23 of the 0.2.74 copy changes."""
+
+    def _user(self, m):
+        return [x for x in m["Displays"] if cm.is_user_display(x)]
+
+    def _copy(self, src, target):
+        plan = smc.plan_copy(src, empty(), target, ["Cycling"])
+        out = roundtrip(smc.apply_copy(plan, src, empty(), target, now=NOW))
+        return entry(plan, "Cycling")["changes"], self._user(mode(out, "Cycling"))
+
+    def test_a_suunto_app_screen_is_kept_peak_to_peak(self):
+        src = peak()
+        app = sorted(smc.APP_FIELD_IDS)[0]
+        d = self._user(mode(src, "Cycling"))[0]
+        for f in d["Fields"]:
+            f["Type"], f["Shortcuts"] = app, []
+        n = len(self._user(mode(src, "Cycling")))
+        changes, after = self._copy(src, "peak")
+        self.assertEqual(len(after), n, changes)
+        self.assertIn("Suunto App rows left empty", changes)
+        self.assertFalse(any("none of its rows" in c for c in changes), changes)
+
+    def test_a_cycling_list_never_gives_away_its_last_kept_value(self):
+        src = peak()
+        d = self._user(mode(src, "Cycling"))[0]
+        d["Fields"][0]["Type"], d["Fields"][0]["Shortcuts"] = 23, []            # Cadence
+        d["Fields"][1]["Type"], d["Fields"][1]["Shortcuts"] = 10, []            # Distance
+        d["Fields"][2]["Type"], d["Fields"][2]["Shortcuts"] = 0, [11, 67]       # Speed, BikePower
+        changes, after = self._copy(src, "alpha")
+        a = after[0]
+        self.assertEqual(a["Fields"][2]["Shortcuts"], [11], changes)
+        self.assertEqual((a["Fields"][0]["Type"], a["Fields"][0]["Shortcuts"]), (0, []))
+
+    def test_a_one_row_screen_with_a_substitute_is_kept(self):
+        src = peak()
+        cyc = mode(src, "Cycling")
+        d = self._user(cyc)[0]
+        d["Template"] = 262                                                     # one row
+        d["Fields"] = [{"Index": 0, "IndexName": d["Fields"][0]["IndexName"], "Type": 67,
+                        "Shortcuts": []}]                                       # BikePower
+        changes, after = self._copy(src, "alpha")
+        self.assertFalse(any(c.startswith("screen 1 dropped") for c in changes), changes)
+        self.assertEqual(after[0]["Template"], 262, changes)
+        self.assertEqual(after[0]["Fields"][0]["Type"], 11, changes)            # Speed
+
+    def test_each_target_is_checked_against_its_own_menus(self):
+        import row_bridge
+        peak_ids = row_bridge.allowed_field_ids(ROWS, 1, 262, "TOP")
+        alpha_ids = row_bridge.allowed_field_ids(ROWS, 1, 262, "TOP", variant="Loon")
+        self.assertIn(23, peak_ids)
+        self.assertNotIn(23, alpha_ids)
+        self.assertEqual(row_bridge.allowed_field_ids(ROWS, 1, 262, "TOP", variant="Emu"),
+                         peak_ids)
+
+
 if __name__ == "__main__":
     unittest.main()
