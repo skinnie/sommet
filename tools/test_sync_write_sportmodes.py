@@ -33,11 +33,15 @@ class FakeWatch:
                     "CustomModes": (F.CUSTOM_MODES_BASE, F.CUSTOM_MODES_REGION_SIZE)}
         self.writes = []
         self.garble_cm = 0
+        self.stop_cm = 0
 
     def send_plan(self, link, flash, layout, commit=True):
         for name, base, blob in layout:
             if blob is None:
                 continue
+            if name == "CustomModes" and self.stop_cm:
+                self.stop_cm -= 1
+                raise RuntimeError("no reply from the watch")
             data = bytearray(blob)
             if name == "CustomModes" and self.garble_cm:
                 self.garble_cm -= 1
@@ -120,6 +124,22 @@ class Mirror(unittest.TestCase):
         code, res = self.run_mirror()
         self.assertEqual((code, res["ok"], res["rolledBack"]), (1, False, True))
         self.assertEqual(self.watch.writes, ["Apps", "CustomModes", "Apps", "CustomModes"])
+        self.assertEqual(bytes(self.watch.mem[F.APPS_BASE][:len(self.old_apps)]), self.old_apps)
+        self.assertEqual(bytes(self.watch.mem[F.CUSTOM_MODES_BASE][:len(self.old_cm)]), self.old_cm)
+
+    def test_a_watch_without_apps_still_gets_its_sport_modes_back(self):
+        # An erased Apps list can't be put back, and the sport modes were then left wrong too.
+        self.watch.mem[F.APPS_BASE][:] = b"\xff" * F.APPS_REGION_SIZE
+        self.watch.garble_cm = 1
+        code, res = self.run_mirror()
+        self.assertEqual((code, res["ok"], res["rolledBack"]), (1, False, True))
+        self.assertEqual(bytes(self.watch.mem[F.CUSTOM_MODES_BASE][:len(self.old_cm)]), self.old_cm)
+        self.assertIn("the copied apps stay", res["error"])
+
+    def test_a_write_that_stops_halfway_puts_both_back(self):
+        self.watch.stop_cm = 1
+        code, res = self.run_mirror()
+        self.assertEqual((code, res["ok"], res["rolledBack"]), (1, False, True))
         self.assertEqual(bytes(self.watch.mem[F.APPS_BASE][:len(self.old_apps)]), self.old_apps)
         self.assertEqual(bytes(self.watch.mem[F.CUSTOM_MODES_BASE][:len(self.old_cm)]), self.old_cm)
 

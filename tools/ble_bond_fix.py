@@ -340,6 +340,7 @@ class AfterPairing:
         # The watch waiting for the fix is linked by Bluetooth, but another watch is on the
         # cable, so no try can start (watch-protocol 12): Home says to unplug it.
         self.blocked_by_cable = False
+        self.on_cable = set()                   # serials last seen on the cable
         self.pending, self.final = self._load()
 
     NOTICES = ("unsupported", "no_key")
@@ -422,7 +423,9 @@ class AfterPairing:
             self.blocked_by_cable = False
             return False
         linked = bool(status.get("handshake_done")) and status.get("linked_device") == p["device"]
-        self.blocked_by_cable = linked and bool(usb_present)
+        # On the cable itself it is no obstacle: the fix runs over the cable (due_over_cable).
+        self.blocked_by_cable = (linked and bool(usb_present)
+                                 and not (p.get("serial") and p["serial"] in self.on_cable))
         if not linked:
             self.session = None
             return False
@@ -443,6 +446,7 @@ class AfterPairing:
 
     def due_over_cable(self, watches):
         """The serial to fix over the cable now, or None. `watches`: list_watches.py entries."""
+        self.on_cable = {w.get("serial") for w in watches or [] if isinstance(w, dict)}
         p = self.pending
         if p is None or self.busy or not p.get("serial"):
             return None

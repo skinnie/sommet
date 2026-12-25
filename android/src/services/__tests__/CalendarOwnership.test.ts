@@ -61,7 +61,7 @@ jest.mock('../SportModeCodec', () => ({ decode: jest.fn(() => ({ modes: [] })), 
 jest.mock('../WatchBackup', () => ({ saveWatchBackup: jest.fn(async () => '/files/backups/x.bin') }));
 jest.mock('../GuidedWorkoutCore', () => ({
   ...jest.requireActual('../GuidedWorkoutCore'),
-  modeActivityId: () => 3,
+  modeActivityId: (_d: unknown, name: string) => { if (name === 'Ghost') throw new Error('no mode'); return 3; },
   findModeIndex: (_d: unknown, name: string) => { if (name === 'Ghost') throw new Error('no mode'); return 0; },
   ensureGuidanceDisplay: (decoded: unknown) => ({ decoded, added: false }),
 }));

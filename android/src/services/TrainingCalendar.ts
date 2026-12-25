@@ -144,12 +144,15 @@ export async function syncCalendar(
     // What the sync installs for an entry: its compiled workout under its label, with the
     // step backlight flashes (the compiler emits only beeps) and the any-mode sport byte - the
     // watch runs a pick by its slot, so a per-sport byte ran another sport's workout once two
-    // sports were installed (WorkoutRuleIds). The mode is still looked up: an unknown one
-    // fails here rather than on the watch. Its rule id is handed out at install.
-    const installable = (e: CalendarPlanEntry): CompiledApp => {
-      modeActivityId(cmDecoded, e.mode);
+    // sports were installed (WorkoutRuleIds). Its rule id is handed out at install.
+    const prepared = (e: CalendarPlanEntry): CompiledApp => {
       const [binary] = e.workout ? withLights(e.compiled!.binary, e.workout) : [e.compiled!.binary];
       return { ...e.compiled!, binary, name: entryLabel(e.date, e.workoutName), activityId: ANY_MODE_ACTIVITY };
+    };
+    // The mode is still looked up: an unknown one fails here rather than on the watch.
+    const installable = (e: CalendarPlanEntry): CompiledApp => {
+      modeActivityId(cmDecoded, e.mode);
+      return prepared(e);
     };
     // An entry edited under the same date and name keeps its label, so planDiff keeps the old
     // workout; replace every kept one whose bytes differ from what the plan now holds.
@@ -183,9 +186,10 @@ export async function syncCalendar(
     // training_calendar: Codex review #19 - one such mode used to stop the whole sync).
     const failed: { name: string; error: string }[] = [];
     // The edits held back above: the old version stays, and the list says why the new one didn't go.
+    // Only compared, so `prepared`: installable() throws on the missing mode and ended the sync.
     for (const e of staleKept(existing, keptRawBlocks, (label) => {
       const p = byLabel.get(label);
-      return p?.compiled && !hasMode(p.mode) ? installable(p).binary : null;
+      return p?.compiled && !hasMode(p.mode) ? prepared(p).binary : null;
     })) {
       failed.push({ name: e.name,
         error: `edit not sent, no sport mode named ${JSON.stringify(byLabel.get(e.name)!.mode)} on this watch` });

@@ -131,6 +131,23 @@ class RemoveKeepsRulesOnTheirWorkout(unittest.TestCase):
         self.assertFalse(r["ok"])
         self.assertEqual(self.writes, ["Apps", "Apps (rollback)"])
 
+    def test_a_write_that_stops_halfway_puts_back_both(self):
+        # Apps went on, the sport modes did not: the rules pointed at the wrong workout.
+        before, real = bytes(self.apps), TC.send_plan
+
+        def send(link, fi, parts, commit=False):
+            if parts[0][0] == "CustomModes":
+                raise RuntimeError("no reply from the watch")
+            return real(link, fi, parts, commit)
+        self.addCleanup(setattr, TC, "send_plan", real)
+        TC.send_plan = send
+        r = self.run_remove()
+        self.assertEqual((r["ok"], r["rolledBack"]), (False, True))
+        self.assertIn("no reply", r["error"])
+        used = TC.apps_used_extent(before)
+        self.assertEqual(bytes(self.apps[:used]), before[:used])
+        self.assertEqual(self.cm, b"OLDCM---")
+
     def test_no_rule_touched_writes_apps_only(self):
         self.decoded["exercise_modes"][0]["Rules"] = []
         r = self.run_remove()
@@ -677,6 +694,21 @@ class RollbackPutsBackThePair(SyncReinstallsEdits):
         self.assertEqual((r["ok"], r["rolledBack"]), (False, True))
         self.assertIn("failed (no reply)", r["error"])
         self.assertIn("Apps (rollback)", self.writes)
+
+    def test_a_write_that_stops_halfway_puts_back_both(self):
+        before, real = self.apps, TC.send_plan
+
+        def send(link, fi, parts, commit=False):
+            if parts[0][0] == "CustomModes":
+                raise RuntimeError("no reply from the watch")
+            return real(link, fi, parts, commit)
+        TC.send_plan = send
+        r = self.sync([{"s": 600}])
+        self.assertEqual((r["ok"], r["rolledBack"]), (False, True))
+        self.assertIn("no reply", r["error"])
+        self.assertEqual(self.apps[:8], before[:8])
+        self.assertEqual(self.cm[:8], b"OLDCM---")
+        self.assertEqual(TC.load_installed("8A15TEST"), {})
 
     def test_workouts_that_read_back_wrong_roll_back_too(self):
         self.garble = 0

@@ -131,6 +131,34 @@ class FakeLink:
         self.device = Dev()
 
 
+@unittest.skipUnless(have("Bluebird") and have("Emu"), "no firmware files")
+class ResumeInBsl(unittest.TestCase):
+    """An Ambit1 left in its bootloader answers on its own USB id (0x0011, "AmbitBSL"); the
+    model check then refused its own firmware file, so it could never be resumed."""
+
+    def resume(self, model, expect, pid, usb_model):
+        link = FakeLink(pid)
+        link.open = lambda: None
+        import watch_registry
+        for obj, name, value in (
+                (FW, "Link", lambda **k: link), (FW, "initial_pid_for_flash", lambda p: pid),
+                (watch_registry, "lookup", lambda serial: None),
+                (FW, "read_device_info", lambda l: {
+                    "model": model, "serial": "TESTSERIAL", "fw_version": "1", "hw_version": "1",
+                    "usb_model": usb_model})):
+            self.addCleanup(setattr, obj, name, getattr(obj, name))
+            setattr(obj, name, value)
+        return FW.flash(FIRMWARE / FILES[expect], expect, do_commit=False, stream_only=False)
+
+    def test_an_ambit1_in_its_bootloader_takes_its_own_file(self):
+        self.assertEqual(self.resume("Bluebird", "Bluebird", 0x0011, "AmbitBSL"), 0)
+
+    def test_another_models_file_is_still_refused_in_the_bootloader(self):
+        with self.assertRaises(SystemExit) as ctx:
+            self.resume("BSL", "Emu", 0x001C, "Finch")
+        self.assertIn("'Finch'", str(ctx.exception))
+
+
 class RestartPerFamily(unittest.TestCase):
     def setUp(self):
         self.calls = []

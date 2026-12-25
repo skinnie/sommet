@@ -9892,8 +9892,9 @@ class Handler(BaseHTTPRequestHandler):
             resolution.append({"date": e["date"], "mode": e.get("mode") or "", "activityId": activity_id,
                                "activityIdFrom": how})
 
-        if deferred and not items:
-            # Every card waits for the sport modes: never clear the cards already there.
+        if deferred:
+            # A card waits for the sport modes. A write replaces the whole list, so sending the
+            # others would erase the card already there for this one: nothing is written.
             self._send_json(200, {"ok": True, "written": False, "count": 0, "dates": [],
                                   "items": [], "guided": guided, "cardDeferred": deferred})
             return
@@ -9937,8 +9938,6 @@ class Handler(BaseHTTPRequestHandler):
             return
         result["items"] = items
         result["guided"] = guided
-        if deferred:
-            result["cardDeferred"] = deferred
         result["autoStart"] = auto_start
         result["activityIdSource"] = activity_source
         result["resolution"] = resolution

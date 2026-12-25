@@ -27,14 +27,11 @@ export interface LibraryRoute {
   sha1?: string;
 }
 
+// A damaged list is copied aside before anything replaces it, and a read that fails stops the
+// save: reading either as "no routes" let the next save wipe the library (as on the desktop).
 async function readIndex(): Promise<LibraryRoute[]> {
-  try {
-    if (!(await RNFS.exists(INDEX))) return [];
-    const v = JSON.parse(await RNFS.readFile(INDEX, 'utf8'));
-    return Array.isArray(v) ? v : [];
-  } catch {
-    return [];
-  }
+  return (await readLibraryData(INDEX, rows => Array.isArray(rows) && rows.every(row =>
+    typeof row?.id === 'string' && row.id.length > 0))) ?? [];
 }
 
 async function writeIndex(items: LibraryRoute[]): Promise<void> {

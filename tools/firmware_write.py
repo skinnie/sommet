@@ -65,7 +65,7 @@ from firmware_flash import (CHUNK, HEADER_LEN, container_model, container_proble
                             parse_container, session_tick,
                             CMD_FW_BOOTLOADER, CMD_FW_MODE, CMD_FW_HEADER,
                             CMD_FW_DATA, CMD_FW_COMMIT, CMD_FW_REBOOT)
-from write_nav import Link, PRODUCT_IDS
+from write_nav import Link, PRODUCT_IDS, codename_for_pid
 
 
 def pid_for_model(model):
@@ -411,6 +411,11 @@ def flash(path, expect_model, do_commit, stream_only, probe_enter=False, diag=Fa
         # real model - so we can identify it even if it was never connected before. The
         # registry (serial -> specs) is a secondary source, e.g. if the pid is ever unknown.
         usb_model = info.get("usb_model")
+        # An Ambit1 in its bootloader has a USB id of its own, labelled "AmbitBSL": the watch
+        # is the one that id belongs to, or its own file is refused below.
+        for app_id, bsl_id in LEGACY_BSL_PID.items():
+            if link.opened_product_id == bsl_id:
+                usb_model = codename_for_pid(app_id)
         seen = watch_registry.lookup(info["serial"])
         if usb_model:
             event("bsl_identified",
@@ -444,7 +449,7 @@ def flash(path, expect_model, do_commit, stream_only, probe_enter=False, diag=Fa
     if in_bsl:
         # A watch already in BSL (an earlier attempt stopped): it must be the model the file
         # is for, as far as it can be told. Bluebird keeps its own name in BSL.
-        known = (info.get("usb_model") or (seen or {}).get("codename")
+        known = (usb_model or (seen or {}).get("codename")
                  or (info["model"] if info["model"] != "BSL" else None))
         if known and known != file_model:
             event("error", None, message=f"the watch in BSL is {known!r}, the file is for "

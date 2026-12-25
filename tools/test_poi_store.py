@@ -286,7 +286,34 @@ class PoiStore(unittest.TestCase):
         watch.command = lambda c, p=b"", **k: (b"\0" if c == W.CMD_POI_COUNT else real(c, p, **k))
         result = ble_pois.add_poi(watch, "A", 50.6, 3.0)
         self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], W.POI_COUNT_UNKNOWN_WORDS)
+        # Nothing is sent: a retry after "failed" would have stored the POI twice.
+        self.assertEqual(watch.records, [])
+
+    def test_the_cable_add_sends_nothing_without_a_count(self):
+        import argparse, contextlib, io                                     # noqa: E401
+        watch = FakeWatch()
+        real = watch.command
+        watch.command = lambda c, p=b"", **k: (b"\0" if c == W.CMD_POI_COUNT else real(c, p, **k))
+        watch.open = lambda: None
+        self.addCleanup(setattr, W, "Link", W.Link)
+        W.Link = lambda **k: watch
+        args = argparse.Namespace(name="A", lat=50.6, lon=3.0, write=True, verbose=False,
+                                  product_id=0x001B, type=None, ele=None)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(W.run_addpoi(args), 1)
+        self.assertEqual(watch.records, [])
+
+    def test_a_count_lost_after_the_add_says_to_read_the_list_first(self):
+        watch = FakeWatch()
+        real = watch.command
+        def lost(c, p=b"", **k):
+            return b"" if c == W.CMD_POI_COUNT and watch.records else real(c, p, **k)
+        watch.command = lost
+        result = ble_pois.add_poi(watch, "A", 50.6, 3.0)
+        self.assertFalse(result["ok"])
         self.assertIn("could not be checked", result["error"])
+        self.assertIn("before adding it again", result["error"])
 
     def test_a_short_count_after_putting_back_is_not_a_match(self):
         watch = FakeWatch()

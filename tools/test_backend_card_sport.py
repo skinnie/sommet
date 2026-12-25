@@ -58,6 +58,18 @@ class CardSport(unittest.TestCase):
         self.assertEqual((code, obj["written"], obj["cardDeferred"]), (200, False, ["2026-12-20"]))
         self.assertNotIn("training_program.py", self.tools)              # no write, no clear
 
+    def test_one_deferred_card_keeps_every_card_already_there(self):
+        # A card write replaces the whole list: sending only the workout with a named sport
+        # erased the card of the one still waiting for the sport modes.
+        self.modes_ok = False
+        body = json.loads(json.dumps(RIDE))
+        body["entries"].append({"date": "2026-12-21", "mode": "Running",
+                                "workout": {"name": "Run", "activityId": 3, "steps": []}})
+        self.h._handle_trainingprogram_planned_moves(body)
+        (code, obj), = self.sent
+        self.assertEqual((code, obj["written"], obj["cardDeferred"]), (200, False, ["2026-12-20"]))
+        self.assertNotIn("training_program.py", self.tools)
+
 
 if __name__ == "__main__":
     unittest.main()

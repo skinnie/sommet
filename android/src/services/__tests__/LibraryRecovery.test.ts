@@ -1,5 +1,5 @@
 import { listLibraryPois } from '../PoiLibrary';
-import { deleteLibraryRoute, getLibraryGpx, listLibrary, readRouteDeleted } from '../RouteLibrary';
+import { deleteLibraryRoute, getLibraryGpx, listLibrary, readRouteDeleted, saveToLibrary } from '../RouteLibrary';
 
 const mockFiles = new Map<string, string>();
 jest.mock('react-native-fs', () => ({
@@ -44,3 +44,12 @@ test('keeps an invalid Route deletion for recovery', async () => {
   expect(await readRouteDeleted()).toEqual([]);
   expect([...mockFiles].some(([p, data]) => p.startsWith(path + '.damaged-') && data === '[{}]')).toBe(true);
 });
+
+test.each(['[{"id":"a","name":"Tour"', '{"id":"a"}', '[null]', '[{"name":"no id"}]'])(
+  'keeps a damaged Route list for recovery before a save replaces it (%s)', async raw => {
+    const path = '/files/route_library/index.json';
+    mockFiles.set(path, raw);
+    await saveToLibrary('New', '<gpx/>', { distanceM: 1, ascentM: 0, points: [] });
+    expect((await listLibrary()).map(r => r.name)).toEqual(['New']);
+    expect([...mockFiles].some(([p, data]) => p.startsWith(path + '.damaged-') && data === raw)).toBe(true);
+  });

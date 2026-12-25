@@ -625,16 +625,19 @@ def sync(link, plan, today, write, json_out, auto_start=None):
         pathlib.Path(backup).write_bytes(current_cm)
         apps_backup = str(backup_path("Apps_pre_calendar", serial))
         pathlib.Path(apps_backup).write_bytes(bytes(current_apps))
-    for name, base, blob in writes:
-        fi = FlashImage(); fi.write(base, blob)
-        send_plan(link, fi, [(name, base, blob), ("t", base, None)], commit=False)
     # Read back what was written and roll back on a mismatch - a CustomModes write once landed
     # 54 bytes shifted (2026-08-25, workout_install.py) and scrambled every mode after the
     # target. The workouts are read back too, and a read that fails is a mismatch as well
-    # (Codex round 2, #9).
+    # (Codex round 2, #9). So is a write that stops part-way: the workouts could be on without
+    # the sport modes whose rules point at them.
     problem = None
     apps_verified = apps_unchanged
+    step = "writing to the watch failed"
     try:
+        for name, base, blob in writes:
+            fi = FlashImage(); fi.write(base, blob)
+            send_plan(link, fi, [(name, base, blob), ("t", base, None)], commit=False)
+        step = "reading the watch back after the write failed"
         if not apps_unchanged:
             back = bytes(read_flash(link, apps_base, len(new_apps_bytes), label="Apps (verify)"))
             if back[:len(new_apps_bytes)] != bytes(new_apps_bytes):
@@ -646,7 +649,7 @@ def sync(link, plan, today, write, json_out, auto_start=None):
             if back[:len(new_cm_bytes)] != bytes(new_cm_bytes):
                 problem = "sport modes read back wrong after the write"
     except (RuntimeError, OSError, TimeoutError) as exc:
-        problem = f"reading the watch back after the write failed ({exc})"
+        problem = f"{step} ({exc})"
     apps_left = False
     if problem:
         try:
@@ -777,24 +780,28 @@ def remove(link, name, write, json_out):
             pathlib.Path(cm_backup).write_bytes(bytes(current_cm))
             result["customModesBackup"] = cm_backup
             writes.append(("CustomModes", cm_base, new_cm_bytes))
-        for region, base, blob in writes:
-            fi = FlashImage(); fi.write(base, blob)
-            send_plan(link, fi, [(region, base, blob), ("t", base, None)], commit=False)
         result["written"] = True
+        problem, step = None, "writing to the watch failed"
         try:
+            for region, base, blob in writes:
+                fi = FlashImage(); fi.write(base, blob)
+                send_plan(link, fi, [(region, base, blob), ("t", base, None)], commit=False)
+            step = "reading the watch back after the removal failed"
             wrong = [region for region, base, blob in writes
                      if bytes(read_flash(link, base, len(blob), label=f"{region} (verify)"))[:len(blob)]
                      != bytes(blob)]
+            if wrong:
+                problem = f"{', '.join(wrong)} read back wrong after the removal"
         except (RuntimeError, OSError, TimeoutError) as exc:
-            wrong = [f"read-back failed ({exc})"]
-        if wrong:
+            problem = f"{step} ({exc})"
+        if problem:
             try:
                 restored, _left = roll_back_pair(link, apps_base, current_apps, True, cm_base,
                                                  current_cm, new_cm_bytes is not None)
             except (RuntimeError, OSError, TimeoutError):
                 restored = False
             result.update(ok=False, rolledBack=restored,
-                          error=f"{', '.join(wrong)} read back wrong after the removal; "
+                          error=f"{problem}; "
                                 + ("put back as before (checked)" if restored else
                                    f"putting it back did not check out. Backup: {backup}"))
     if json_out:

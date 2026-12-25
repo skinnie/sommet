@@ -1342,6 +1342,12 @@ def build_set_pois_payloads(pois, product_id=None, fmt=None):
     return poi_entry_payloads(records, entry)
 
 
+POI_COUNT_UNKNOWN_WORDS = ("The watch did not say how many POIs it holds, so nothing was sent. "
+                           "Try again.")
+POI_UNCHECKED_WORDS = ("the watch did not say how many POIs it holds, so the new POI could not be "
+                       "checked. Read the list from the watch before adding it again")
+
+
 def run_addpoi(args):
     """Adds ONE POI, keeping every POI already on the watch. Unlike a route write this
     never touches the Waypoints/Routes flash regions and needs no commit: it sends only
@@ -1373,6 +1379,11 @@ def run_addpoi(args):
         raise SystemExit(f"addpoi: {e}")
     entry, with_altitude = poi_format(link)
     before = poi_count_settled(link)
+    if before is None and not link.dry_run:
+        # Without it the add can't be checked, and one reported as failed is sent again by the
+        # user: the POI twice on the watch. The Android app refuses here too.
+        print(f"!! {POI_COUNT_UNKNOWN_WORDS}")
+        return 1
     if before is not None and before >= F.POI_MAX:
         print(f"!! {F.poi_full_words(before)}")
         return 1
@@ -1383,10 +1394,9 @@ def run_addpoi(args):
     # stored nothing, so the count is what says the POI is there.
     link.command(CMD_POI_WRITE, poi_write_payload_add(b"", record, entry))
     after = poi_count_settled(link)
-    if not link.dry_run and (before is None or after is None):
+    if not link.dry_run and after is None:
         # A short count reply turned the check off and the add read as done (Codex #20).
-        print("!! the watch did not say how many POIs it holds, so the new POI could not be "
-              "checked")
+        print(f"!! {POI_UNCHECKED_WORDS}")
         return 1
     if before is not None and after != before + 1:
         print(f"!! the watch did not keep the POI ({before} -> {after} POIs)")

@@ -181,6 +181,18 @@ class AfterPairingRules(unittest.TestCase):
         fix.due_over_ble(linked(), True)
         self.assertEqual(fix.notice(), "")                     # done: nothing waits
 
+    def test_the_cable_is_not_said_when_it_is_the_same_watch(self):
+        # Its own cable is no obstacle: the fix runs over it (due_over_cable).
+        fix = self.make()
+        fix.paired(DEV, ADDR, "public")
+        fix.due_over_ble(linked(), False)                      # learns the serial
+        self.assertEqual(fix.due_over_cable([{"serial": "TESTSERIAL01"}]), "TESTSERIAL01")
+        fix.due_over_ble(linked(), True)
+        self.assertEqual(fix.notice(), "")
+        fix.due_over_cable([{"serial": "OTHER"}])              # swapped for another watch
+        fix.due_over_ble(linked(), True)
+        self.assertEqual(fix.notice(), "cable")
+
     def test_the_cable_is_not_said_for_a_watch_not_linked(self):
         fix = self.make()
         fix.paired(DEV, ADDR, "public")
