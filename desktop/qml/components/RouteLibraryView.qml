@@ -75,6 +75,7 @@ PageFlickable {
         root.api("GET", "/api/library", null, r => root.saved = r.ok ? r.routes : [])
         root.api("GET", "/api/bryton/tracks", null, r => root.bryton = r.ok ? r.routes : null)
         root.api("GET", "/api/edge500/info", null, r => root.edge500Here = !!r.ok)
+        root.probeWahoo()
         if (root.watchHere && !RouteService.loading) RouteService.refresh()
         if (root.etrexHere) GarminService.refreshDeviceGpx()
     }
@@ -321,7 +322,8 @@ PageFlickable {
         nameFilters: [qsTr("GPX files (*.gpx)"), qsTr("All files (*)")]
         onAccepted: {
             RouteService.loadGpxFile(selectedFile)
-            root.brytonMsg = ""; root.mageneMsg = ""; root.edgeMsg = ""; root.pendingLibraryId = ""
+            root.brytonMsg = ""; root.mageneMsg = ""; root.edgeMsg = ""; root.wahooMsg = ""; root.pendingLibraryId = ""
+            root.probeWahoo()                 // plugged in since the page opened?
             const gpx = LocalFileService.readText(selectedFile)
             if (!gpx || gpx.length === 0) return
             // The name the import card shows (the GPX's own, else the file's), not the file name.
@@ -361,6 +363,36 @@ PageFlickable {
                                 : (r.error || qsTr("Send to Edge 500 failed"))
         })
     }
+    // The Wahoo ELEMNT, as in the planner's own "Send to…" menu (PlanRoutePage.qml): on the cable
+    // it is imported right away, over Bluetooth the rider presses SYNC on its Routes screen.
+    property bool wahooUsb: false
+    Settings { id: wahooSeen; category: "wahoo"; property bool seen: false }
+    readonly property bool wahooBle: wahooSeen.seen && BikeDevices.wahooShown
+    property string wahooMsg: ""
+    property bool wahooOk: false
+    property bool wahooSending: false
+    function probeWahoo() {
+        root.api("GET", "/api/mtp/devices", null, r => {
+            root.wahooUsb = !!(r.devices && r.devices.some(d => d.kind === "wahoo"))
+            if (root.wahooUsb) {
+                if (!wahooSeen.seen) BikeDevices.wahooShown = true
+                wahooSeen.seen = true
+            }
+        })
+    }
+    function sendPendingToWahoo(via) {
+        root.wahooMsg = via === "ble" ? qsTr("Sending to the ELEMNT over Bluetooth… keep it on and close")
+                                      : qsTr("Sending to the ELEMNT…")
+        root.wahooOk = false; root.wahooSending = true
+        root.api("POST", "/api/wahoo/route", { name: root.pendingName(), gpx: RouteService.pendingRouteGpxText, via: via }, r => {
+            root.wahooSending = false
+            root.wahooOk = !!r.ok
+            root.wahooMsg = !r.ok ? (r.error || qsTr("Send to ELEMNT failed"))
+                : (r.route && r.route.pendingSync ? qsTr("On the ELEMNT — open Routes there and press SYNC to import it.")
+                                 : qsTr("On the ELEMNT — it's in its Routes list."))
+                  + (r.warning ? " " + r.warning : "")      // over 200 km without cues
+        })
+    }
     property string mageneMsg: ""
     property bool mageneOk: false
     property bool mageneSending: false
@@ -389,6 +421,8 @@ PageFlickable {
         if (root.etrexHere && GarminService.hasSdCard) out.push({ key: "etrex", label: qsTr("eTrex (SD card)") })
         if (root.bryton !== null) out.push({ key: "bryton", label: qsTr("Bryton") })
         if (root.edge500Here) out.push({ key: "edge500", label: qsTr("Garmin Edge 500") })
+        if (root.wahooUsb) out.push({ key: "wahoo:usb", label: qsTr("Wahoo ELEMNT") })
+        if (root.wahooBle) out.push({ key: "wahoo:ble", label: qsTr("Wahoo ELEMNT (Bluetooth)") })
         if (BikeDevices.magene !== null && BikeDevices.mageneReachable) out.push({ key: "magene", label: qsTr("Magene") })
         return out
     }
@@ -416,6 +450,7 @@ PageFlickable {
         else if (key === "bryton") root.sendPendingToBryton()
         else if (key === "magene") root.sendPendingToMagene()
         else if (key === "edge500") root.sendPendingToEdge500()
+        else if (key.startsWith("wahoo:")) root.sendPendingToWahoo(key.substring(6))
     }
     ThemedMenu {
         id: sendMenu
@@ -433,6 +468,9 @@ PageFlickable {
         }
         ThemedMenuItem { text: qsTr("eTrex (SD card)"); visible: root.sendTargets.some(t => t.key === "etrex"); onTriggered: root.sendPendingTo("etrex") }
         ThemedMenuItem { text: qsTr("Bryton"); visible: root.sendTargets.some(t => t.key === "bryton"); onTriggered: root.sendPendingTo("bryton") }
+        ThemedMenuItem { text: qsTr("Garmin Edge 500"); visible: root.sendTargets.some(t => t.key === "edge500"); onTriggered: root.sendPendingTo("edge500") }
+        ThemedMenuItem { text: qsTr("Wahoo ELEMNT"); visible: root.sendTargets.some(t => t.key === "wahoo:usb"); onTriggered: root.sendPendingTo("wahoo:usb") }
+        ThemedMenuItem { text: qsTr("Wahoo ELEMNT (Bluetooth)"); visible: root.sendTargets.some(t => t.key === "wahoo:ble"); onTriggered: root.sendPendingTo("wahoo:ble") }
         ThemedMenuItem { text: qsTr("Magene"); visible: root.sendTargets.some(t => t.key === "magene"); onTriggered: root.sendPendingTo("magene") }
     }
 
@@ -748,9 +786,9 @@ PageFlickable {
                     RoundedButton {
                         id: sendButton
                         visible: root.hasPending
-                        enabled: root.sendTargets.length > 0 && !root.mageneSending && !RouteService.uploading
+                        enabled: root.sendTargets.length > 0 && !root.mageneSending && !root.wahooSending && !RouteService.uploading
                         text: root.sendTargets.length > 1 ? qsTr("Send to device ▾") : qsTr("Send to device")
-                        busy: root.mageneSending || root.brytonSending || RouteService.uploading
+                        busy: root.mageneSending || root.brytonSending || root.wahooSending || RouteService.uploading
                         onClicked: {
                             if (root.sendTargets.length === 1) root.sendPendingTo(root.sendTargets[0].key)
                             else sendMenu.popup(sendButton, 0, sendButton.height)
@@ -803,6 +841,8 @@ PageFlickable {
                              tone: root.brytonSending ? "working" : root.brytonOk ? "success" : "error" }
                 StatusNote { width: parent.width; text: root.edgeMsg
                              tone: root.edgeSending ? "working" : root.edgeOk ? "success" : "error" }
+                StatusNote { width: parent.width; text: root.wahooMsg
+                             tone: root.wahooSending ? "working" : root.wahooOk ? "success" : "error" }
                 StatusNote { width: parent.width; text: root.mageneMsg
                              tone: root.mageneSending ? "working" : root.mageneOk ? "success" : "error" }
                 // While it goes, where it is: over Bluetooth a long route takes minutes.

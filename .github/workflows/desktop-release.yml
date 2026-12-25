@@ -334,7 +334,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             cmake pkg-config libusb-1.0-0-dev libhidapi-dev libhidapi-hidraw0 \
-            libfuse2 libxcb-cursor0 imagemagick
+            libfuse2 libxcb-cursor0 imagemagick adb
 
       - name: Build the app (Release, baseline CPU)
         env:
@@ -391,6 +391,14 @@ jobs:
             [ -e "$so" ] && cp -L "$so" "$APPDIR/usr/lib/" || true
           done
 
+          # adb: the Wahoo ELEMNT takes routes, pages and settings through it over the cable
+          # (tools/adb_find.py looks here). Ubuntu's own build (Apache 2.0); linuxdeploy brings
+          # its libraries (--executable below).
+          cp -L "$(readlink -f "$(command -v adb)")" "$APPDIR/usr/bin/adb"
+          chmod +x "$APPDIR/usr/bin/adb"
+          mkdir -p "$APPDIR/usr/share/doc/adb"
+          cp /usr/share/doc/adb/copyright "$APPDIR/usr/share/doc/adb/copyright"
+
       - name: Build the AppImage (with delta-update info)
         run: |
           cd "$GITHUB_WORKSPACE"
@@ -409,11 +417,16 @@ jobs:
           # bytes from the GitHub release. Produces Sommet-linux-x86_64.AppImage(.zsync).
           export UPDATE_INFORMATION="gh-releases-zsync|skinnie|sommet|latest|Sommet-linux-x86_64.AppImage.zsync"
           export OUTPUT="Sommet-linux-x86_64.AppImage"
+          # The Android libraries adb links sit in a folder of their own.
+          export LD_LIBRARY_PATH="/usr/lib/x86_64-linux-gnu/android${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           ./linuxdeploy --appdir dist/appimage/AppDir \
+            --executable dist/appimage/AppDir/usr/bin/adb \
             --plugin qt \
             --desktop-file dist/appimage/AppDir/usr/share/applications/sommet.desktop \
             --icon-file dist/appimage/AppDir/usr/share/icons/hicolor/256x256/apps/sommet.png \
             --output appimage
+          # The bundled adb must start with only the libraries it was packed with.
+          env -u LD_LIBRARY_PATH dist/appimage/AppDir/usr/bin/adb version
           mv Sommet-linux-x86_64.AppImage dist/
           mv Sommet-linux-x86_64.AppImage.zsync dist/ 2>/dev/null || true
 

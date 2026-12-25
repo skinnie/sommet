@@ -213,7 +213,7 @@ def _pick(via):
         if s:
             return "usb", s
         if via == "usb":
-            raise RuntimeError("No Wahoo ELEMNT on adb - press power twice and re-plug the USB cable")
+            raise RuntimeError(P.no_cable_words())
     return "ble", None
 
 

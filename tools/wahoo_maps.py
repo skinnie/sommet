@@ -317,8 +317,7 @@ def update(tiles, progress=None, force=False):
 def _serial():
     s = P.find_serial()
     if not s:
-        raise RuntimeError("No Wahoo ELEMNT on adb - maps go over the USB cable (press power twice "
-                           "and re-plug it)")
+        raise RuntimeError(P.no_cable_words())
     return s
 
 

@@ -271,11 +271,13 @@ Item {
     }
     // Wahoo ELEMNT (2026-10-03): on the cable it's imported right away; once Sommet has seen it,
     // it can also be sent over Bluetooth (the rider then presses SYNC on the ELEMNT's Routes screen).
+    // On the cable whichever way it is listed: mounted as a drive it shows as "mtp", and asking
+    // for "adb" hid it. The send itself says what is wrong when the cable can't be used.
     property bool wahooUsb: false
     Settings { id: wahooSeen; category: "wahoo"; property bool seen: false }
     function probeWahoo() {
         api("GET", "/api/mtp/devices", null, function(status, res) {
-            root.wahooUsb = !!(res && res.devices && res.devices.some(d => d.kind === "wahoo" && d.transport === "adb"))
+            root.wahooUsb = !!(res && res.devices && res.devices.some(d => d.kind === "wahoo"))
             if (root.wahooUsb) {
                 // First time seen: its switch in Settings > Devices turns on (2026-10-22).
                 if (!wahooSeen.seen) BikeDevices.wahooShown = true
@@ -290,7 +292,8 @@ Item {
         api("POST", "/api/wahoo/route", { name: cleanName(), gpx: plannedGpx, via: via }, function(status, res) {
             busy = false
             if (res && res.ok) {
-                statusMsg = via === "ble" ? qsTr("On the ELEMNT — open Routes there and press SYNC to import it.")
+                // Bluetooth, or the cable as a plain drive: it waits for SYNC there.
+                statusMsg = res.route && res.route.pendingSync ? qsTr("On the ELEMNT — open Routes there and press SYNC to import it.")
                                           : qsTr("On the ELEMNT — it's in its Routes list.")
                 if (res.warning) statusMsg += " " + res.warning   // over 200 km without cues
             } else
@@ -724,7 +727,7 @@ Item {
         ThemedMenuItem { text: qsTr("Garmin Edge 500"); visible: root.edge500Here; onTriggered: root.sendToEdge500() }
         ThemedMenuItem { text: qsTr("Magene C406"); visible: root.mageneHere; onTriggered: root.sendToMagene() }
         ThemedMenuItem { text: qsTr("Wahoo ELEMNT"); visible: root.wahooUsb; onTriggered: root.sendToWahoo("usb") }
-        ThemedMenuItem { text: qsTr("Wahoo ELEMNT (Bluetooth)"); visible: !root.wahooUsb && wahooSeen.seen && BikeDevices.wahooShown
+        ThemedMenuItem { text: qsTr("Wahoo ELEMNT (Bluetooth)"); visible: wahooSeen.seen && BikeDevices.wahooShown
                          onTriggered: root.sendToWahoo("ble") }
         ThemedMenuItem { text: qsTr("Wahoo ELEMNT maps for this route"); visible: root.wahooUsb
                          onTriggered: root.wahooMapsForRoute() }

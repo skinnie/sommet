@@ -96,5 +96,93 @@ class BleListing(unittest.TestCase):
         self.assertTrue(files[1]["dir"])
 
 
+class Cable(unittest.TestCase):
+    """2026-12-25: the ELEMNT was on the cable, Sommet had no adb on PATH and the ELEMNT answered
+    "unauthorized"; the app showed neither, only no cable option."""
+
+    def setUp(self):
+        import adb_find
+        import tempfile
+        self.A = adb_find
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.env = dict(os.environ)
+        self.addCleanup(lambda: (os.environ.clear(), os.environ.update(self.env)))
+        for v in ("ANDROID_HOME", "ANDROID_SDK_ROOT", "APPDIR"):
+            os.environ.pop(v, None)
+        os.environ["PATH"] = self.tmp.name
+        os.environ["HOME"] = self.tmp.name
+
+    def put(self, *parts):
+        path = os.path.join(self.tmp.name, *parts)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write("#!/bin/sh\n")
+        os.chmod(path, 0o755)
+        return path
+
+    @unittest.skipIf(os.name == "nt", "PATH and file modes differ")
+    def test_the_copy_in_the_appimage_is_found_and_path_wins(self):
+        self.assertIsNone(self.A.find_adb())
+        inside = self.put("app", "usr", "bin", "adb")
+        os.environ["APPDIR"] = os.path.join(self.tmp.name, "app")
+        self.assertEqual(self.A.find_adb(), inside)
+        own = self.put("adb")
+        self.assertEqual(self.A.find_adb(), own)
+
+    def test_each_cable_problem_has_its_own_words(self):
+        self.assertEqual(self.A.cable_problem(None, []), self.A.NO_ADB)
+        self.assertEqual(self.A.cable_problem("adb", ["device", "unauthorized"]), self.A.REFUSED)
+        self.assertEqual(self.A.cable_problem("adb", []), self.A.NOT_THERE)
+
+    def test_a_send_over_a_refused_cable_says_so(self):
+        import wahoo_routes
+        P = wahoo_routes.P
+        for name, value in (("find_serial", lambda *a, **k: None), ("find_adb", lambda: "adb"),
+                            ("_adb", lambda *a, **k: (0, "List of devices attached\nX\tunauthorized\n"))):
+            self.addCleanup(setattr, P, name, getattr(P, name))
+            setattr(P, name, value)
+        with self.assertRaises(RuntimeError) as ctx:
+            wahoo_routes._pick("usb")
+        self.assertIn("does not accept this computer", str(ctx.exception))
+
+    def send(self, copy):
+        import contextlib, io, json                                        # noqa: E401
+        import wahoo_routes as R
+        gpx = self.put("in.gpx")
+        with open(gpx, "w") as fh:
+            fh.write('<gpx><trk><name>x</name><trkseg><trkpt lat="1" lon="2"/></trkseg></trk></gpx>')
+        folder = os.path.join(self.tmp.name, "routes")
+        os.makedirs(folder)
+
+        class Run:
+            def __getattr__(self, name):
+                return getattr(__import__("subprocess"), name)
+
+            def run(self, cmd, **k):
+                import shutil
+                if copy:
+                    shutil.copy(cmd[2], cmd[3])
+                return type("Done", (), {"returncode": 0})()
+        for obj, name, value in ((R.P, "find_serial", lambda *a, **k: None),
+                                 (R, "_drive_routes", lambda: folder), (R, "subprocess", Run()),
+                                 (sys, "argv", ["x", "send", "--via", "usb", gpx, "Tour"])):
+            self.addCleanup(setattr, obj, name, getattr(obj, name))
+            setattr(obj, name, value)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            R.main()
+        return json.loads(out.getvalue()), os.listdir(folder)
+
+    def test_a_refused_cable_still_sends_through_the_drive(self):
+        res, files = self.send(copy=True)
+        self.assertEqual((res["ok"], res["via"], files), (True, "drive", ["Tour.gpx"]))
+        self.assertTrue(res["route"]["pendingSync"])
+
+    def test_a_copy_that_did_not_arrive_is_an_error(self):
+        res, files = self.send(copy=False)
+        self.assertEqual((res["ok"], files), (False, []))
+
+
 if __name__ == "__main__":
     unittest.main()

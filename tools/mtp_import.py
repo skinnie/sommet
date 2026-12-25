@@ -37,6 +37,8 @@ import shutil
 import subprocess
 import sys
 
+from adb_find import find_adb
+
 GVFS_ROOT = f"/run/user/{os.getuid()}/gvfs" if hasattr(os, "getuid") else ""
 
 # host-name substring -> (kind, source-tag, relative activity dir under the storage root).
@@ -199,7 +201,7 @@ WAHOO_EXPORTS = "/sdcard/exports"
 
 def _adb(*args, serial=None, timeout=30):
     """Run adb, returning (returncode, stdout). (-1, "") if adb is missing or hangs."""
-    exe = shutil.which("adb")
+    exe = find_adb()
     if not exe:
         return -1, ""
     cmd = [exe] + (["-s", serial] if serial else []) + list(args)

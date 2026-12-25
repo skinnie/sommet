@@ -34,12 +34,13 @@ import argparse
 import asyncio
 import html
 import json
-import shutil
 import struct
 import subprocess
 import sys
 import tempfile
 import time
+
+from adb_find import NO_ADB, cable_problem, find_adb
 
 WAHOO_PACKAGE = "com.wahoofitness.bolt"
 PREFS_FILE = "/data/data/com.wahoofitness.bolt/shared_prefs/BCfgManager-Bolt.xml"
@@ -211,9 +212,9 @@ def apply_edit(current, wanted):
 # ---- USB (adb, root shell on the ELEMNT) -------------------------------------------------------
 
 def _adb(*args, serial=None, timeout=30, text=True):
-    exe = shutil.which("adb")
+    exe = find_adb()
     if not exe:
-        raise RuntimeError("adb not found - install android-tools / platform-tools")
+        raise RuntimeError(NO_ADB)
     cmd = [exe] + (["-s", serial] if serial else []) + list(args)
     # stdin=DEVNULL: `adb shell` forwards our stdin to the device (it ate the piped JSON once).
     out = subprocess.run(cmd, capture_output=True, text=text, timeout=timeout,
@@ -236,7 +237,7 @@ def wahoo_on_usb_bus():
 
 def find_serial(serial=None, _retry=True):
     """The adb serial of a connected Wahoo (has the com.wahoofitness.bolt app), or None."""
-    if not shutil.which("adb"):
+    if not find_adb():
         return None
     _c, out = _adb("devices", timeout=15)
     for line in out.splitlines()[1:]:
@@ -255,6 +256,13 @@ def find_serial(serial=None, _retry=True):
         _adb("start-server", timeout=30)
         return find_serial(serial, _retry=False)
     return None
+
+
+def no_cable_words():
+    """Why there is no Wahoo to use on the cable, in words for the user."""
+    adb = find_adb()
+    rows = [ln.split() for ln in _adb("devices", timeout=15)[1].splitlines()[1:]] if adb else []
+    return cable_problem(adb, [r[1] for r in rows if len(r) > 1])
 
 
 def _usb_prefs(serial):
@@ -357,7 +365,7 @@ def _pick(via, serial):
         if s:
             return "usb", s
         if via == "usb":
-            raise RuntimeError("No Wahoo ELEMNT on adb - press power twice and re-plug the USB cable")
+            raise RuntimeError(no_cable_words())
     return "ble", None
 
 

@@ -16,6 +16,9 @@ How the ELEMNT (BoltApp 1.77.10.1) takes routes, found 2026-10-03:
   * USB: push to /sdcard/routes, then the app's own adb broadcast
     StdProviderSyncManager.SYNC_LOCAL_PROVIDERS with --es category Routes (without the category
     extra it is silently ignored) imports it within seconds; then confirm the row is there.
+  * USB without adb (missing here, or the ELEMNT refuses this computer): the ELEMNT is also a
+    plain MTP drive, so the file is copied to its routes folder and the rider presses SYNC on its
+    Routes screen, as over Bluetooth. Seen on a real ELEMNT 2026-12-25.
   * Bluetooth: the file goes to /sdcard/routes through the BLE file channel (wahoo_ble_files.py);
     nothing triggers a route sync over BLE (the app syncs on pull-to-refresh, the adb broadcast and
     at its own start), so the rider presses SYNC on the ELEMNT - or it imports at next power-on.
@@ -252,6 +255,39 @@ def _ble_send(path, name):
             "note": "On the ELEMNT: Routes -> SYNC to import it (or it imports at next power-on)."}
 
 
+# ---- the cable as a plain drive ---------------------------------------------------------------
+
+def _drive_routes():
+    """The routes folder of a Wahoo mounted as an MTP drive (Linux, gvfs), or None."""
+    import mtp_import
+    for host, mount in mtp_import._mount_roots():
+        if mtp_import._classify(host)[0] == "wahoo":
+            try:
+                return mtp_import._activities_dir(mount, "routes")
+            except OSError:
+                return None
+    return None
+
+
+def _drive_send(folder, path, name):
+    dest = os.path.join(folder, name + os.path.splitext(path)[1].lower())
+    with tempfile.TemporaryDirectory() as td:
+        src = named_copy(path, name, td)
+        out = subprocess.run(["gio", "copy", src, dest], capture_output=True, text=True, timeout=120,
+                             stdin=subprocess.DEVNULL)
+        with open(src, "rb") as fh:
+            sent = fh.read()
+    try:
+        with open(dest, "rb") as fh:
+            back = fh.read()
+    except OSError:
+        back = None
+    if out.returncode != 0 or back != sent:
+        raise RuntimeError("The route did not reach the ELEMNT whole. Plug the cable in again and "
+                           "send it once more.")
+    return {"name": name, "bytes": len(sent), "pendingSync": True}
+
+
 # ---- front door -------------------------------------------------------------------------------
 
 def _pick(via):
@@ -260,7 +296,7 @@ def _pick(via):
         if s:
             return "usb", s
         if via == "usb":
-            raise RuntimeError("No Wahoo ELEMNT on adb - press power twice and re-plug the USB cable")
+            raise RuntimeError(P.no_cable_words() + " Or send it over Bluetooth.")
     return "ble", None
 
 
@@ -271,7 +307,18 @@ def main():
     ap.add_argument("--via", choices=["auto", "usb", "ble"], default="auto")
     a = ap.parse_intermixed_args()
     try:
-        how, serial = _pick(a.via)
+        folder = None
+        try:
+            how, serial = _pick(a.via)
+        except RuntimeError:
+            how, serial = None, None
+            folder = _drive_routes() if a.command == "send" else None
+            if not folder:
+                raise
+        if a.command == "send" and a.via == "auto" and how == "ble":
+            folder = _drive_routes()
+        if folder:
+            how = "drive"
         if a.command == "list":
             out = {"routes": _usb_list(serial) if how == "usb" else _ble_list()}
         elif a.command == "send":
@@ -279,7 +326,8 @@ def main():
                                               os.path.splitext(os.path.basename(a.args[0]))[0])
             if os.path.splitext(path)[1].lower() not in EXTS:
                 raise ValueError("the ELEMNT takes GPX, TCX or FIT routes")
-            out = {"route": _usb_send(serial, path, name) if how == "usb" else _ble_send(path, name)}
+            out = {"route": _usb_send(serial, path, name) if how == "usb"
+                   else _drive_send(folder, path, name) if how == "drive" else _ble_send(path, name)}
             note = turn_by_turn_note(path)
             if note:
                 out["warning"] = note
