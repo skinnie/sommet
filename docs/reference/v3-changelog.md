@@ -7,6 +7,30 @@ they land, on the way to what André/Vincent have been calling "V3": wireless sy
 
 ---
 
+## 2026-12-26: 0.2.75 in short: what to know before you update
+
+1. **Wahoo ELEMNT: send a GPX from the first Routes screen**, over the cable or Bluetooth. It was
+   only in the planner's "Send to…" menu, and the cable entry could be missing there. When the
+   ELEMNT refuses the computer, or `adb` is missing, Sommet copies the route over the cable as to
+   a plain drive (Linux) and you press SYNC on the ELEMNT's Routes screen. When the cable can't be
+   used it says why. The Linux app now carries `adb` itself.
+2. **Safer writes to the watch.** A calendar sync, a workout removal or a sport-mode copy that
+   stops part-way is undone, workouts and sport modes together. A sport-mode write is refused
+   when it doesn't fit the watch. A Today card waiting for its sport no longer clears the others.
+3. **POIs.** A POI is no longer stored twice when the watch doesn't say how many it holds: nothing
+   is sent and Sommet says so. Over Bluetooth, a watch that is busy now gets a plain message. An
+   unknown count never empties the list on the watch.
+4. **Pairing on Linux.** While another watch is on the cable, the pairing of a new one can't be
+   finished; Home now says to unplug it.
+5. **Firmware updates.** The file must be whole and made for that watch before anything is sent.
+   On Windows an update no longer stops right after entering the update mode.
+6. **Libraries.** A damaged route or POI list is kept aside as a copy instead of being replaced by
+   an empty one, on the desktop and on Android.
+7. **Workouts without a sport** use the workout's own sport first, so a ride no longer goes to
+   Running when the watch has a cycling mode.
+
+---
+
 ## 2026-12-17: 0.2.74 in short: what to know before you update
 
 1. **Sync to watch no longer fails on a workout without a sport.** A planned workout with no
