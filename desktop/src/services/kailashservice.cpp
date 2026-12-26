@@ -40,13 +40,31 @@ void KailashService::setLastError(const QString &message)
     emit lastErrorChanged();
 }
 
+void KailashService::resetWatch()
+{
+    // Switching between two Kailashes need not pass through a disconnected state.
+    ++m_watchGeneration;
+    m_historyOk = m_trackLogOk = m_hasHomeLocation = m_hasLastKnownLocation = false;
+    m_sessions.clear();
+    m_visitedPlaces.clear();
+    m_trackLogActivities.clear();
+    m_homeCity.clear();
+    setLoading(false);
+    setTrackLogLoading(false);
+    setLastError(QString());
+    emit historyChanged();
+    emit trackLogChanged();
+    emit homeLocationChanged();
+}
+
 void KailashService::refreshHistory()
 {
     setLoading(true);
     QNetworkReply *reply =
         m_network.get(QNetworkRequest(backendUrl(QStringLiteral("/api/kailash/history"))));
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, generation = m_watchGeneration] {
         reply->deleteLater();
+        if (generation != m_watchGeneration) return;
         setLoading(false);
 
         const auto obj = QJsonDocument::fromJson(reply->readAll()).object();
@@ -112,8 +130,9 @@ void KailashService::refreshTrackLog()
     setTrackLogLoading(true);
     QNetworkReply *reply =
         m_network.get(QNetworkRequest(backendUrl(QStringLiteral("/api/kailash/tracklog"))));
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, generation = m_watchGeneration] {
         reply->deleteLater();
+        if (generation != m_watchGeneration) return;
         setLoading(false);
         setTrackLogLoading(false);
 
@@ -197,7 +216,7 @@ void KailashService::refreshHomeLocation(double latitude, double longitude)
             return;  // same "just don't show it" rule WeatherService's own lookup uses
         // A later call for different coordinates may have started (and finished) while
         // this one was in flight - don't let a stale reply overwrite a newer result.
-        if (m_homeLatitude != latitude || m_homeLongitude != longitude)
+        if (!m_hasHomeLocation || m_homeLatitude != latitude || m_homeLongitude != longitude)
             return;
 
         const auto doc = QJsonDocument::fromJson(reply->readAll());

@@ -58,7 +58,18 @@ PageFlickable {
 
     HomeLocationDialog {
         id: homePicker
+        property string sharedSerial: ""
+        title: sharedSerial ? qsTr("Set Home for all Kailashes") : qsTr("Home coordinates")
         onPicked: (lat, lon) => {
+            if (sharedSerial) {
+                if (sharedSerial === KailashSync.target && !KailashSync.busy)
+                    KailashSync.sync(false, [lat, lon])
+                else {
+                    KailashSync.warning = true
+                    KailashSync.message = qsTr("The selected watch changed or is busy. Pick Home again.")
+                }
+                return
+            }
             // Written one after the other, not both at once: SettingsWriteService handles a
             // single write at a time (writingKey), and firing two together would race for
             // the same USB connection. The longitude is queued and sent as soon as the
@@ -158,6 +169,12 @@ PageFlickable {
                     width: parent.width
                     text: SettingsWriteService.ok ? SettingsWriteService.lastError : ""
                     tone: "error"
+                }
+
+                StatusNote {
+                    width: parent.width
+                    text: HomeViewModel.isKailash && KailashSync.enabled ? KailashSync.message : ""
+                    tone: KailashSync.tone
                 }
 
                 // --- Orbital data - real, 2026-08-10 (André: "let's enable by default for
@@ -551,8 +568,9 @@ PageFlickable {
                             RoundedButton {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: qsTr("Pick on a map")
-                                enabled: !settingRow.busy
+                                enabled: !settingRow.busy && !KailashSync.busy
                                 onClicked: {
+                                    homePicker.sharedSerial = KailashSync.target
                                     homePicker.latitude = settingRow.item.value
                                     homePicker.longitude = root.homeLongitudeValue
                                     homePicker.open()

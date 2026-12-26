@@ -106,6 +106,7 @@ public:
 
     // GET /api/kailash/history - real, read-only (a single 0x1200 SBEM query), safe any time.
     Q_INVOKABLE void refreshHistory();
+    Q_INVOKABLE void resetWatch();
     // GET /api/kailash/tracklog - real, read-only, but a real ~1.3MB flash read (slow - the
     // backend's own timeout for this one is longer than usual). Not called automatically
     // alongside refreshHistory(); the UI triggers it explicitly so a quick Home refresh
@@ -126,6 +127,7 @@ signals:
 
 private:
     QNetworkAccessManager m_network;
+    quint64 m_watchGeneration = 0;
     bool m_loading = false;
     QString m_lastError;
 

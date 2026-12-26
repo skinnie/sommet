@@ -450,6 +450,50 @@ PageFlickable {
             }
         }
 
+        Card {
+            width: parent.width
+            Column {
+                width: parent.width
+                spacing: Theme.spacingSmall
+                Text {
+                    text: qsTr("Suunto Kailash")
+                    font.bold: true
+                    font.pixelSize: Theme.fontSizeBodyLarge
+                    color: Theme.text
+                }
+                SidebarSwitch {
+                    title: qsTr("Share Home and visited places")
+                    description: qsTr("Connect your Kailashes one at a time by USB. The first watch with Home set supplies the location. Sommet writes it to each other Kailash you select. Visited places appear together on the Home map on this computer. Each watch keeps its own 7R history.")
+                    checked: KailashSync.enabled
+                    onToggled: (on) => KailashSync.enabled = on
+                }
+                Text {
+                    visible: KailashSync.enabled
+                    width: parent.width
+                    wrapMode: Text.WordWrap
+                    color: Theme.mutedText
+                    font.pixelSize: Theme.fontSizeCaption
+                    text: (KailashSync.home ? qsTr("Shared Home · %1, %2").arg(KailashSync.home[0].toFixed(5)).arg(KailashSync.home[1].toFixed(5))
+                                            : qsTr("Waiting for a Home location"))
+                          + "  ·  " + qsTr("%1 saved places").arg(KailashSync.places.length)
+                }
+                StatusNote {
+                    width: parent.width
+                    text: !KailashSync.enabled ? "" : !KailashSync.serial
+                          ? qsTr("Select a Kailash connected by USB.") : KailashSync.message
+                    tone: KailashSync.serial ? KailashSync.tone : "warning"
+                }
+                Flow {
+                    width: parent.width
+                    spacing: Theme.spacingSmall
+                    visible: KailashSync.enabled && KailashSync.serial !== ""
+                    enabled: !KailashSync.busy && SettingsWriteService.writingKey === ""
+                    RoundedButton { text: qsTr("Sync now"); onClicked: KailashSync.sync(false) }
+                    RoundedButton { text: qsTr("Use this watch’s Home"); onClicked: KailashSync.sync(true) }
+                }
+            }
+        }
+
         // --- Show in the sidebar (Settings split, decision 1): the eight switches that each
         // show or hide a sidebar page, together. They used to sit in the Race Plan and Ember
         // cards and under Experimental features; all eight are still experimental.

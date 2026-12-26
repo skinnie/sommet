@@ -123,6 +123,8 @@ Kailash — plus Garmin eTrex 10/20/30 handheld GPS units.
 - Read your **travel history** and the **countries/places you've visited**.
 - Export a recorded activity to GPX.
 - Set your **Home Location**.
+- On desktop, turn on **Settings → Suunto Kailash → Share Home and visited places**. Connect the watch with your preferred Home first, then connect the others one at a time by USB. Sommet checks each Home after writing it. To change it later, pick a new Home in Watch settings while connected by USB. The other watches update when you connect them again.
+- The combined map on Home saves visited places on this computer. Each watch keeps its own 7R counts and history. Turning sharing off stops automatic updates and shows the individual map again. Saved places and Home are kept for next time.
 - *(Note: this watch was originally iPhone-only with very limited options — Sommet gives it far more.)*
 
 ### Garmin eTrex (handheld GPS)

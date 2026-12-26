@@ -761,21 +761,28 @@ PageFlickable {
                 DeviceService.selectBikeComputer("")
             }
         }
-        function onIsKailashChanged() {
-            if (HomeViewModel.isKailash) {
-                KailashService.refreshHistory();
-                // The watch's real HomeLocation setting lives in the generic Settings
-                // mechanism (same one SettingsPage.qml's own coord editor uses), not a
-                // Kailash-specific endpoint - fetched here too so Home's own Home-location
-                // card (below) has real coordinates without the user having to visit
-                // Settings first. onSettingsChanged below picks the two fields out once
-                // this reply lands.
-                SettingsWriteService.device = "kailash";
-                SettingsWriteService.refresh();
-                KailashService.refreshTrackLog();
-            }
-        }
     }
+
+    readonly property string kailashKey: HomeViewModel.isKailash ? (DeviceService.serial || "Kailash") : ""
+    onKailashKeyChanged: {
+        KailashService.resetWatch()
+        if (kailashKey) {
+            KailashService.refreshHistory()
+            SettingsWriteService.device = "kailash"
+            SettingsWriteService.refresh()
+            // Give the short USB sync a chance to queue before the long TrackLog read.
+            if (KailashSync.enabled) delayedTrack.restart()
+            else KailashService.refreshTrackLog()
+        } else delayedTrack.stop()
+    }
+    Timer {
+        id: delayedTrack
+        interval: 1500
+        onTriggered: if (root.kailashKey) KailashService.refreshTrackLog()
+    }
+
+    readonly property var kailashPins: KailashSync.enabled && KailashSync.places.length
+        ? KailashSync.places : KailashService.visitedPlaces
 
     // Real, 2026-08-09 ("I believe you put a POI icon for home, name home and identify the
     // city by coordinates"). SettingsWriteService.settings is a flat list of every curated
@@ -793,7 +800,7 @@ PageFlickable {
                 else if (row.key === "home_longitude") lon = row.value;
             }
             if (lat !== null && lon !== null
-                && (lat !== KailashService.homeLatitude || lon !== KailashService.homeLongitude)) {
+                && (!KailashService.hasHomeLocation || lat !== KailashService.homeLatitude || lon !== KailashService.homeLongitude)) {
                 KailashService.refreshHomeLocation(lat, lon);
             }
         }
@@ -2268,7 +2275,16 @@ PageFlickable {
                 width: parent.width
                 spacing: Theme.spacingMedium
 
-                Text { text: qsTr("Travel History"); font.bold: true; color: Theme.text }
+                Text {
+                    text: KailashSync.enabled ? qsTr("Travel History · This watch") : qsTr("Travel History")
+                    font.bold: true
+                    color: Theme.text
+                }
+                StatusNote {
+                    width: parent.width
+                    text: KailashSync.enabled ? KailashSync.message : ""
+                    tone: KailashSync.tone
+                }
 
                 Text {
                     visible: KailashService.loading && !KailashService.historyOk
@@ -2422,12 +2438,14 @@ PageFlickable {
                 // watch's own real travel history; more pins appear here automatically as
                 // more real travel gets recorded, no further wiring needed.
                 Column {
-                    visible: KailashService.historyOk && KailashService.visitedPlaces.length > 0
+                    visible: root.kailashPins.length > 0 && (KailashService.historyOk || KailashSync.enabled)
                     width: parent.width
                     spacing: Theme.spacingSmall
 
                     Text {
-                        text: qsTr("Places visited (%1)").arg(KailashService.visitedPlaces.length)
+                        text: KailashSync.enabled && KailashSync.places.length
+                            ? qsTr("All Kailashes · %1 places").arg(root.kailashPins.length)
+                            : qsTr("Places visited (%1)").arg(root.kailashPins.length)
                         color: Theme.mutedText
                         font.pixelSize: Theme.fontSizeLabel
                     }
@@ -2447,7 +2465,7 @@ PageFlickable {
                         MapView {
                             anchors.fill: parent
                             inScrollingPage: true
-                            markers: KailashService.visitedPlaces
+                            markers: root.kailashPins
                             zoomLevel: 4  // only used for a single pin - see MapView.qml's
                                           // own _singlePoint comment; 2+ pins auto-fit
                         }

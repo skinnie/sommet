@@ -424,6 +424,7 @@ def demo_ambit():
 # firmware flash all reached USB). Refused while it's on. The sport-mode edits that already
 # work on the sample (/api/customodes/displays, /mode, /multisport) are not in this list.
 DEMO_REFUSED_POSTS = {
+    "/api/kailash/share",
     "/api/settings", "/api/pois", "/api/routes", "/api/time/sync",
     "/api/pois/remove", "/api/routes/remove",
     "/api/restore", "/api/backup", "/api/firmware/flash", "/api/sync/apply",
@@ -1488,7 +1489,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/time/sync", "/api/apps/install", "/api/apps/logging", "/api/apps/import",
             "/api/hrv/install", "/api/workout/install", "/api/restore",
             "/api/firmware/flash", "/api/gpstrackpod/retrieve", "/api/suuntot6/retrieve",
-            "/api/watch/return",
+            "/api/watch/return", "/api/kailash/share",
         }
 
     def _read_json_body(self):
@@ -1965,6 +1966,8 @@ class Handler(BaseHTTPRequestHandler):
             self._handle_ble_fix_pairing(body or {})
         elif self.path == "/api/bt/forget":
             self._handle_bt_forget(body)
+        elif self.path == "/api/kailash/share":
+            self._handle_kailash_share(body)
         elif self.path == "/api/routes":
             self._handle_route_write(body)
         elif self.path == "/api/routes/export":
@@ -6101,6 +6104,24 @@ class Handler(BaseHTTPRequestHandler):
                                    "no parseable JSON", "raw_output": out, "stderr": err})
             return
         self._send_json(200 if info.get("ok") else 502, info)
+
+    def _handle_kailash_share(self, body):
+        serial = body.get("serial") if isinstance(body, dict) else None
+        if (not isinstance(serial, str) or not serial or "\0" in serial
+                or SELECTED_PRODUCT_ID not in (None, 0x002A)
+                or (SELECTED_SERIAL and serial != SELECTED_SERIAL)):
+            self._send_json(409, {"ok": False, "error": "Select the connected Kailash again."})
+            return
+        if body.get("home") is not None and not _flag(body, "confirm"):
+            self._send_json(400, {"ok": False, "error": "Home write requires confirmation."})
+            return
+        # The tool checks both the USB identity and the watch's hello on the same handle.
+        code, out, err = run_tool("kailash_share.py", [], stdin=json.dumps(body),
+                                  product_id=0x002A, serial=serial)
+        result = self._parse_last_json_line(out) or {"ok": False, "error": "Kailash did not reply."}
+        if result.get("changed"):
+            read_cache_clear()
+        self._send_json(200 if result.get("ok") else 502, result)
 
     def _handle_kailash_history(self):
         """GET /api/kailash/history - Kailash only. Real, read-only 0x1200

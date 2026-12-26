@@ -154,7 +154,7 @@ set_source_files_properties(qml/TotalsFacts.qml PROPERTIES
 set_source_files_properties(qml/NavBus.qml PROPERTIES
     QT_QML_SINGLETON_TYPE true
 )
-set_source_files_properties(qml/BikeDevices.qml PROPERTIES
+set_source_files_properties(qml/KailashSync.qml qml/BikeDevices.qml PROPERTIES
     QT_QML_SINGLETON_TYPE true
 )
 set_source_files_properties(qml/DateFormat.qml PROPERTIES
@@ -222,6 +222,7 @@ qt_add_qml_module(sommet_app
         qml/TotalsFacts.qml
         qml/NavBus.qml
         qml/BikeDevices.qml
+        qml/KailashSync.qml
         qml/DateFormat.qml
         qml/SunTimes.qml
         qml/FunFacts.qml
