@@ -37,6 +37,7 @@ import shutil
 import subprocess
 import sys
 
+from system_env import system_env
 from adb_find import find_adb
 
 GVFS_ROOT = f"/run/user/{os.getuid()}/gvfs" if hasattr(os, "getuid") else ""
@@ -56,7 +57,7 @@ DEVICE_KINDS = [
 def _gio_list(path):
     """Names directly under an MTP path, or [] if it can't be listed."""
     try:
-        out = subprocess.run(["gio", "list", path], capture_output=True, text=True,
+        out = subprocess.run(["gio", "list", path], env=system_env(), capture_output=True, text=True,
                              timeout=60)
     except (OSError, subprocess.SubprocessError):
         return []
@@ -259,11 +260,8 @@ def wahoo_on_usb_bus():
 def _adb_devices():
     devices = []
     serials = _adb_serials()
-    if not serials and wahoo_on_usb_bus():
-        # Plugged, but the running adb server never noticed it (seen 2026-10-02/03): restart it.
-        _adb("kill-server", timeout=15)
-        _adb("start-server", timeout=30)
-        serials = _adb_serials()
+    # Home polls again every eight seconds. An empty list during USB enumeration
+    # is normal. Restarting the shared adb server here also drops other devices.
     for serial, state in serials:
         if state != "device":
             if not wahoo_on_usb_bus():
@@ -367,7 +365,7 @@ def pull(dest, since=None, only=None):
                 else:
                     # gio copy handles the gvfs backend cleanly; a plain shutil.copy also works
                     # on the fuse path but gio is the documented, retrying route.
-                    subprocess.run(["gio", "copy", src, out], check=True,
+                    subprocess.run(["gio", "copy", src, out], env=system_env(), check=True,
                                    capture_output=True, timeout=120)
                 copied.append({"kind": dev["kind"], "name": name, "path": out})
             except (OSError, subprocess.SubprocessError):

@@ -249,11 +249,10 @@ def find_serial(serial=None, _retry=True):
         # (com.wahoofitness.boltcompanion, e.g. on a tablet over Wi-Fi adb) must not count.
         if "package:" + WAHOO_PACKAGE in [ln.strip() for ln in pk.splitlines()]:
             return parts[0]
-    # Seen on André's X230 (2026-10-02/03): the ELEMNT is on the USB bus with its adb interface
-    # up, but an adb server started earlier never picks it up. Restart the server once.
+    # Allow a newly plugged ELEMNT a moment to appear without disconnecting
+    # every adb client or switching the shared server to the AppImage's adb.
     if _retry and wahoo_on_usb_bus():
-        _adb("kill-server", timeout=15)
-        _adb("start-server", timeout=30)
+        time.sleep(1)
         return find_serial(serial, _retry=False)
     return None
 

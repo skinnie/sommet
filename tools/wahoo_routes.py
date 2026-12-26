@@ -43,6 +43,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from system_env import system_env
 import wahoo_pages as P        # noqa: E402 - shared adb helpers
 
 APP = "/data/data/com.wahoofitness.bolt"
@@ -273,7 +274,7 @@ def _drive_send(folder, path, name):
     dest = os.path.join(folder, name + os.path.splitext(path)[1].lower())
     with tempfile.TemporaryDirectory() as td:
         src = named_copy(path, name, td)
-        out = subprocess.run(["gio", "copy", src, dest], capture_output=True, text=True, timeout=120,
+        out = subprocess.run(["gio", "copy", src, dest], env=system_env(), capture_output=True, text=True, timeout=120,
                              stdin=subprocess.DEVNULL)
         with open(src, "rb") as fh:
             sent = fh.read()

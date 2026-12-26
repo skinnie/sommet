@@ -138,6 +138,27 @@ class Cable(unittest.TestCase):
         self.assertEqual(self.A.cable_problem("adb", ["unauthorized"], wahoo_here=False),
                          self.A.NOT_THERE)                                          # a phone's
 
+    def test_usb_enumeration_does_not_restart_the_shared_adb_server(self):
+        from unittest.mock import patch, call
+        import mtp_import as M
+        import wahoo_pages as P
+
+        empty = (0, "List of devices attached\n")
+        with patch.object(M, "wahoo_on_usb_bus", return_value=True), \
+                patch.object(M, "_adb", return_value=empty) as adb:
+            self.assertEqual(M._adb_devices(), [])
+            adb.assert_called_once_with("devices", timeout=15)
+
+        replies = [empty, (0, "List of devices attached\nX\tdevice\n"),
+                   (0, "package:" + P.WAHOO_PACKAGE + "\n")]
+        with patch.object(P, "find_adb", return_value="adb"), \
+                patch.object(P, "wahoo_on_usb_bus", return_value=True), \
+                patch.object(P.time, "sleep"), patch.object(P, "_adb", side_effect=replies) as adb:
+            self.assertEqual(P.find_serial(), "X")
+            self.assertEqual(adb.call_args_list, [
+                call("devices", timeout=15), call("devices", timeout=15),
+                call("shell", "pm list packages " + P.WAHOO_PACKAGE, serial="X")])
+
     def test_a_phone_that_refuses_adb_is_not_a_wahoo(self):
         import mtp_import as M
         here = [False]
@@ -179,12 +200,17 @@ class Cable(unittest.TestCase):
         folder = os.path.join(self.tmp.name, "routes")
         os.makedirs(folder)
 
+        os.environ["LD_LIBRARY_PATH"] = "/tmp/.mount_Sommet/usr/lib"
+        os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+        case = self
+
         class Run:
             def __getattr__(self, name):
                 return getattr(__import__("subprocess"), name)
 
             def run(self, cmd, **k):
                 import shutil
+                case.assertNotIn("LD_LIBRARY_PATH", k["env"])
                 if copy:
                     shutil.copy(cmd[2], cmd[3])
                 return type("Done", (), {"returncode": 0})()
