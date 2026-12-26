@@ -153,6 +153,7 @@ class Cable(unittest.TestCase):
         import wahoo_routes
         P = wahoo_routes.P
         for name, value in (("find_serial", lambda *a, **k: None), ("find_adb", lambda: "adb"),
+                            ("wahoo_on_usb_bus", lambda: True),     # whatever is plugged in here
                             ("_adb", lambda *a, **k: (0, "List of devices attached\nX\tunauthorized\n"))):
             self.addCleanup(setattr, P, name, getattr(P, name))
             setattr(P, name, value)
