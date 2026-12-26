@@ -310,7 +310,7 @@ def main():
         folder = None
         try:
             how, serial = _pick(a.via)
-        except RuntimeError:
+        except (RuntimeError, OSError, subprocess.SubprocessError):       # adb hanging too
             how, serial = None, None
             folder = _drive_routes() if a.command == "send" else None
             if not folder:

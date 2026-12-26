@@ -266,8 +266,10 @@ def _adb_devices():
         serials = _adb_serials()
     for serial, state in serials:
         if state != "device":
-            # Not usable yet (RSA prompt not accepted, or still booting). Only report it when
-            # we can't tell what it is - the UI can say "accept the prompt / re-plug".
+            if not wahoo_on_usb_bus():
+                continue                    # some other Android device, not ours to name
+            # Not usable yet (RSA prompt not accepted, or still booting): the USB bus says
+            # there is a Wahoo, and the UI can say "accept the prompt / re-plug".
             devices.append({
                 "kind": "wahoo", "host": serial, "name": "Wahoo ELEMNT (adb %s)" % state,
                 "mount": "", "activitiesDir": "", "activityCount": 0, "files": [],

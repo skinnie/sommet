@@ -136,6 +136,22 @@ class Mirror(unittest.TestCase):
         self.assertEqual(bytes(self.watch.mem[F.CUSTOM_MODES_BASE][:len(self.old_cm)]), self.old_cm)
         self.assertIn("the copied apps stay", res["error"])
 
+    def test_a_half_written_app_list_is_not_reported_as_put_back(self):
+        # Nothing to put back for a watch without apps, so what is there now must be checked.
+        self.watch.mem[F.APPS_BASE][:] = b"\xff" * F.APPS_REGION_SIZE
+        real = self.watch.send_plan
+
+        def half(link, flash, layout, commit=True):
+            if layout[0][0] == "Apps":
+                self.watch.mem[F.APPS_BASE][:8] = bytes(layout[0][2])[:8]
+                raise RuntimeError("no reply from the watch")
+            return real(link, flash, layout, commit)
+        SW.send_plan = half
+        code, res = self.run_mirror()
+        self.assertEqual((code, res["ok"], res["rolledBack"]), (1, False, False))
+        self.assertIn("could not be verified", res["error"])
+        self.assertEqual(bytes(self.watch.mem[F.CUSTOM_MODES_BASE][:len(self.old_cm)]), self.old_cm)
+
     def test_a_write_that_stops_halfway_puts_both_back(self):
         self.watch.stop_cm = 1
         code, res = self.run_mirror()

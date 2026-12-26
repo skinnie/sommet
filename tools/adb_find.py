@@ -10,6 +10,9 @@ NO_ADB = ("Sommet could not find adb, the program that talks to the Wahoo over t
           "Install it (on Ubuntu and Mint: the package named adb).")
 REFUSED = ("The Wahoo is plugged in but does not accept this computer. Leave it on, unplug the "
            "cable, press its power button twice and plug the cable back in. If it asks, accept.")
+NO_RIGHTS = ("This computer does not let programs talk to the Wahoo over USB. On Ubuntu and Mint, "
+             "install the package named android-sdk-platform-tools-common, then plug the cable in "
+             "again.")
 NOT_THERE = ("The Wahoo does not answer on the cable. Press its power button twice and plug the "
              "cable in again.")
 
@@ -35,9 +38,14 @@ def find_adb():
     return None
 
 
-def cable_problem(adb, states):
+def cable_problem(adb, states, wahoo_here=True):
     """The sentence for a Wahoo that can't be used over the cable: `states` are the second
-    column of `adb devices`."""
+    column of `adb devices` ("no" is "no permissions"). `wahoo_here`: False when the USB bus
+    shows no Wahoo, so a refusing phone is not blamed on it."""
     if not adb:
         return NO_ADB
+    if not wahoo_here:
+        return NOT_THERE
+    if "no" in states:
+        return NO_RIGHTS
     return REFUSED if "unauthorized" in states else NOT_THERE

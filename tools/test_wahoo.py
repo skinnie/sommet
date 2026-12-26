@@ -134,6 +134,20 @@ class Cable(unittest.TestCase):
         self.assertEqual(self.A.cable_problem(None, []), self.A.NO_ADB)
         self.assertEqual(self.A.cable_problem("adb", ["device", "unauthorized"]), self.A.REFUSED)
         self.assertEqual(self.A.cable_problem("adb", []), self.A.NOT_THERE)
+        self.assertEqual(self.A.cable_problem("adb", ["no"]), self.A.NO_RIGHTS)     # "no permissions"
+        self.assertEqual(self.A.cable_problem("adb", ["unauthorized"], wahoo_here=False),
+                         self.A.NOT_THERE)                                          # a phone's
+
+    def test_a_phone_that_refuses_adb_is_not_a_wahoo(self):
+        import mtp_import as M
+        here = [False]
+        for name, value in (("_adb_serials", lambda: [("X", "unauthorized")]),
+                            ("wahoo_on_usb_bus", lambda: here[0])):
+            self.addCleanup(setattr, M, name, getattr(M, name))
+            setattr(M, name, value)
+        self.assertEqual(M._adb_devices(), [])
+        here[0] = True
+        self.assertEqual([d["state"] for d in M._adb_devices()], ["unauthorized"])
 
     def test_a_send_over_a_refused_cable_says_so(self):
         import wahoo_routes
@@ -146,7 +160,16 @@ class Cable(unittest.TestCase):
             wahoo_routes._pick("usb")
         self.assertIn("does not accept this computer", str(ctx.exception))
 
-    def send(self, copy):
+    def test_an_adb_that_hangs_still_sends_through_the_drive(self):
+        import subprocess
+        import wahoo_routes as R
+
+        def hang(*a, **k):
+            raise subprocess.TimeoutExpired("adb", 15)
+        res, files = self.send(copy=True, find=hang)
+        self.assertEqual((res["ok"], res["via"], files), (True, "drive", ["Tour.gpx"]))
+
+    def send(self, copy, find=lambda *a, **k: None):
         import contextlib, io, json                                        # noqa: E401
         import wahoo_routes as R
         gpx = self.put("in.gpx")
@@ -164,7 +187,7 @@ class Cable(unittest.TestCase):
                 if copy:
                     shutil.copy(cmd[2], cmd[3])
                 return type("Done", (), {"returncode": 0})()
-        for obj, name, value in ((R.P, "find_serial", lambda *a, **k: None),
+        for obj, name, value in ((R.P, "find_serial", find),
                                  (R, "_drive_routes", lambda: folder), (R, "subprocess", Run()),
                                  (sys, "argv", ["x", "send", "--via", "usb", gpx, "Tour"])):
             self.addCleanup(setattr, obj, name, getattr(obj, name))

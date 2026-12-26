@@ -262,7 +262,8 @@ def no_cable_words():
     """Why there is no Wahoo to use on the cable, in words for the user."""
     adb = find_adb()
     rows = [ln.split() for ln in _adb("devices", timeout=15)[1].splitlines()[1:]] if adb else []
-    return cable_problem(adb, [r[1] for r in rows if len(r) > 1])
+    return cable_problem(adb, [r[1] for r in rows if len(r) > 1],
+                         wahoo_on_usb_bus() or not sys.platform.startswith("linux"))
 
 
 def _usb_prefs(serial):

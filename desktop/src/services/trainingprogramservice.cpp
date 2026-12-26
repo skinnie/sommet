@@ -279,6 +279,9 @@ void TrainingProgramService::writePlannedMoves(const QVariantList &entries, bool
         if (ok) {
             result[QStringLiteral("nativeCards")] =
                 obj.value(QStringLiteral("count")).toInt();
+            // The watch's sport modes could not be read: its cards were left as they were.
+            result[QStringLiteral("nativeCardsKept")] =
+                !obj.value(QStringLiteral("cardDeferred")).toArray().isEmpty();
             const auto dates = obj.value(QStringLiteral("dates")).toArray().toVariantList();
             if (!dates.isEmpty()) {
                 result[QStringLiteral("nativeCardFirst")] = dates.first();

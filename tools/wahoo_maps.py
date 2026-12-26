@@ -324,7 +324,7 @@ def _serial():
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["setup", "tiles", "build", "install", "update", "restore", "status",
-                                       "check"])
+                                       "check", "cable"])
     ap.add_argument("args", nargs="*")
     ap.add_argument("--margin-km", type=float, default=10.0)
     ap.add_argument("--force", action="store_true", help="build: re-render even if up to date")
@@ -336,6 +336,9 @@ def main():
         elif a.command == "check":
             missing = toolchain_ready()
             out = {"ready": not missing, "missing": missing, "toolchain": TOOLCHAIN}
+        elif a.command == "cable":
+            _serial()                      # raises with the reason when it can't be used
+            out = {}
         elif a.command == "tiles":
             pts = gpx_points(a.args[0])
             if not pts:

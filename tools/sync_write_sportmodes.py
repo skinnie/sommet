@@ -158,9 +158,16 @@ def main():
     if not (cm_ok and apps_ok):
         try:
             restored, apps_left = put_back_pair(link, cur_a, cur_c, apps_extent > 0)
+            if apps_left:                   # they stay, so they must be whole
+                apps_ok = read_flash(link, F.APPS_BASE, apps_extent,
+                                     label="Apps(verify)") == apps_bytes[:apps_extent]
         except (RuntimeError, OSError):
             restored = apps_left = False
-        if restored and apps_left:
+        if restored and apps_left and not apps_ok:
+            restored = False
+            after = ("; the previous sport modes were put back (checked), but the apps on the watch "
+                     "could not be verified")
+        elif restored and apps_left:
             after = ("; the previous sport modes were put back (checked). The watch had no apps "
                      "before, so the copied apps stay")
         elif restored:

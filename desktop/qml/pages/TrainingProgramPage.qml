@@ -1078,6 +1078,8 @@ Item {
                             }
                             text: {
                                 const r = TrainingProgramService.lastInstallResult
+                                if (r.nativeCardsKept)
+                                    return qsTr("The training days on the watch's time screen were not updated: its sport modes could not be read. Sync again.")
                                 const n = r.nativeCards || 0
                                 if (n === 0)
                                     return qsTr("Nothing on the watch's time screen; workouts are picked from the WORKOUT menu.")

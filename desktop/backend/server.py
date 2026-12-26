@@ -3087,12 +3087,19 @@ class Handler(BaseHTTPRequestHandler):
         if job and job["proc"].poll() is None:
             self._send_json(409, {"ok": False, "error": "a map job is already running", "kind": job["kind"]})
             return
-        args = [PYTHON, str(TOOLS_DIR / "wahoo_maps.py"), kind]
+        # The packaged helper is its own Python: it runs a tool only behind "--tool" (run_tool).
+        args = [PYTHON, *(["--tool"] if FROZEN else []), str(TOOLS_DIR / "wahoo_maps.py"), kind]
         tiles = []
         if kind == "update":
             tiles = self._wahoo_tiles((body or {}).get("tiles"))
             if not tiles:
                 self._send_json(400, {"ok": False, "error": "no tiles"})
+                return
+            # Said now: the job runs detached, and its error only shows in GPS settings.
+            _code, out, err = run_tool("wahoo_maps.py", ["cable"], timeout=60)
+            cable = self._parse_last_json_line(out) or {"ok": False, "error": err.strip() or "no answer"}
+            if not cable.get("ok"):
+                self._send_json(502, {"ok": False, "error": cable.get("error")})
                 return
             args += tiles
         out_dir = Path.home() / "SommetBackups" / "wahoo"
